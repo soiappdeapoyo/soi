@@ -1,6 +1,7 @@
 import { createAdminClient, getSessionUser } from '@/lib/supabase/server';
 import { getProfile } from '@/lib/billing/check-access';
 import { promptEligible } from '@/lib/feedback';
+import { takeLicensePrompt } from '@/lib/licenses-server';
 
 /**
  * ¿Se abre sola la burbuja ahora? Una vez en la vida de la cuenta: si toca, se anota en el mismo paso (aunque la
@@ -10,7 +11,11 @@ export async function POST() {
   const { user } = await getSessionUser();
   if (!user) return new Response('No autorizado', { status: 401 });
   const profile = await getProfile(user.id);
-  if (!profile || profile.feedback_prompted_at || !profile.tour_seen_at || profile.app_role === 'persons') return Response.json({ open: false });
+  if (!profile || profile.app_role === 'persons' || !profile.tour_seen_at) return Response.json({ open: false });
+  // Entró con un link de licencia: su único compromiso es opinar, en los días 1, 3, 7, 14 y 30.
+  const license = await takeLicensePrompt(user.id).catch(() => null);
+  if (license) return Response.json({ open: true, license });
+  if (profile.feedback_prompted_at) return Response.json({ open: false });
 
   const db = createAdminClient();
   const [{ count: sent }, { count: done }] = await Promise.all([

@@ -41,6 +41,10 @@ export function FeedbackBubble({ canAutoPrompt, reward = false }: { canAutoPromp
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<Done | null>(null);
+  // Entró con un link de licencia: la pregunta nombra su día («Día 7 con SOI»).
+  const [licenseDay, setLicenseDay] = useState<number | null>(null);
+  const title = licenseDay ? `Día ${licenseDay} con SOI: ¿cómo va?` : TITLE;
+  const description = licenseDay ? 'Es lo único que te pedimos a cambio de tu acceso. Qué te sirve y qué te estorba: lo leemos todo.' : DESCRIPTION;
 
   // Una revisión por sesión como mucho; el servidor decide y la anota (no vuelve a abrirse sola).
   useEffect(() => {
@@ -52,7 +56,7 @@ export function FeedbackBubble({ canAutoPrompt, reward = false }: { canAutoPromp
     const t = setTimeout(async () => {
       const res = await fetch('/api/feedback/prompt', { method: 'POST' }).catch(() => null);
       const json = await res?.json().catch(() => null);
-      if (json?.open) { setSource('prompt'); setOpen(true); track('feedback_opened', { source: 'prompt' }); }
+      if (json?.open) { setSource('prompt'); setLicenseDay(typeof json.license?.day === 'number' ? json.license.day : null); setOpen(true); track('feedback_opened', { source: 'prompt' }); }
     }, 2500);
     return () => clearTimeout(t);
   }, [canAutoPrompt, pathname]);
@@ -107,7 +111,7 @@ export function FeedbackBubble({ canAutoPrompt, reward = false }: { canAutoPromp
         </p>
       )}
       <fieldset>
-        <legend className="sr-only">{TITLE}</legend>
+        <legend className="sr-only">{title}</legend>
         <div className="grid grid-cols-4 gap-2">
           {RATINGS.map((r) => (
             <button key={r.value} type="button" aria-pressed={rating === r.value} onClick={() => { setRating(r.value); setError(null); }}
@@ -141,15 +145,15 @@ export function FeedbackBubble({ canAutoPrompt, reward = false }: { canAutoPromp
         {reward && <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 h-3.5 w-3.5 rounded-full bg-soi-gold shadow-[0_0_0_2px_white]" />}
       </button>
       {desktop ? (
-        <Dialog open={open} onOpenChange={change} title={done ? 'Gracias' : TITLE} description={done ? undefined : DESCRIPTION}>{body}</Dialog>
+        <Dialog open={open} onOpenChange={change} title={done ? 'Gracias' : title} description={done ? undefined : description}>{body}</Dialog>
       ) : (
         <Drawer.Root open={open} onOpenChange={change}>
           <Drawer.Portal>
             <Drawer.Overlay className="fixed inset-0 z-40 bg-black/30" />
             <Drawer.Content className="fixed inset-x-0 bottom-0 z-50 max-h-[92dvh] overflow-y-auto rounded-t-3xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-raised outline-none">
               <div aria-hidden="true" className="mx-auto mb-4 h-1.5 w-10 rounded-full bg-black/10" />
-              <Drawer.Title className="text-lg font-semibold">{done ? 'Gracias' : TITLE}</Drawer.Title>
-              <Drawer.Description className={cn('mt-1 text-sm text-soi-muted', done && 'sr-only')}>{DESCRIPTION}</Drawer.Description>
+              <Drawer.Title className="text-lg font-semibold">{done ? 'Gracias' : title}</Drawer.Title>
+              <Drawer.Description className={cn('mt-1 text-sm text-soi-muted', done && 'sr-only')}>{description}</Drawer.Description>
               <div className="mt-4">{body}</div>
             </Drawer.Content>
           </Drawer.Portal>

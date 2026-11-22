@@ -6,6 +6,7 @@ import { detectCrisis } from '@/lib/ai/crisis';
 import { getCrisisResources } from '@/config/crisis-resources';
 import { normalizePath } from '@/lib/analytics/nav';
 import { cleanText, deviceFrom } from '@/lib/feedback';
+import { redemptionFor } from '@/lib/licenses-server';
 import { extendedTrialEnd, meaningfulFeedback, rewardEligible, TRIAL_REWARD_DAYS, TRIAL_TOTAL_DAYS } from '@/lib/trial-reward';
 
 const Body = z.object({
@@ -30,9 +31,10 @@ export async function POST(req: Request) {
 
   const db = createAdminClient();
   const since = new Date(Date.now() - 86_400_000).toISOString();
-  const [profile, { count }] = await Promise.all([
+  const [profile, { count }, redemption] = await Promise.all([
     getProfile(user.id),
     db.from('app_feedback').select('id', { count: 'exact', head: true }).eq('user_id', user.id).gte('created_at', since),
+    redemptionFor(user.id).catch(() => null),
   ]);
   if ((count ?? 0) >= DAILY_MAX) return Response.json({ ok: false, message: 'Ya nos dejaste varias opiniones hoy. ¡Gracias! Vuelve mañana si quieres contarnos más.' }, { status: 429 });
 
@@ -48,6 +50,8 @@ export async function POST(req: Request) {
     account_days: Number.isFinite(created) ? Math.max(0, Math.floor((Date.now() - created) / 86_400_000)) : null,
     source: b.source ?? 'bubble',
     crisis,
+    // Entró con un link de /panel/marketing: la opinión se mide con su licencia.
+    ...(redemption ? { license_id: redemption.license_id } : {}),
   });
   if (error) {
     console.error('[feedback] no se pudo guardar', error.message);

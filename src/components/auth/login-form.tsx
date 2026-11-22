@@ -19,10 +19,13 @@ function GoogleLogo() {
   );
 }
 
-/** `role="persons"`: registro desde /persons/entrar (la cuenta nueva es de /persons y vuelve ahí). */
-export function LoginForm({ role }: { role?: 'persons' } = {}) {
+/**
+ * `role="persons"`: registro desde /persons/entrar (la cuenta nueva es de /persons y vuelve ahí).
+ * `next`: a dónde volver (gana sobre `?next=`; p. ej. activar un link de licencia).
+ */
+export function LoginForm({ role, next: fixedNext }: { role?: 'persons'; next?: string } = {}) {
   const params = useSearchParams();
-  const next = params.get('next') ?? (role === 'persons' ? '/persons' : '');
+  const next = fixedNext ?? params.get('next') ?? (role === 'persons' ? '/persons' : '');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(params.get('reintentar') === '1' ? null : authFailureMessage(params.get('error')));
   // Dentro de TikTok o Instagram Google bloquea el login: primero abrir en el navegador; Google queda como segunda opción.

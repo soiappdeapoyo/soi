@@ -15,6 +15,7 @@ import { FeedbackBubble } from '@/components/feedback/feedback-bubble';
 import { NotificationsSync } from '@/components/notifications/notification-bell';
 import { ensureRewardNotification, unreadNotifications } from '@/lib/notifications-server';
 import { rewardEligible } from '@/lib/trial-reward';
+import { ensureLicenseNotification } from '@/lib/licenses-server';
 import { UnreadSync } from '@/components/chat/unread-badge';
 import { unreadCount } from '@/lib/coach/proactive-server';
 
@@ -22,7 +23,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const { supabase, user } = await getSessionUser();
   if (!user) redirect('/login');
 
-  const [profile, { data: conversations }, consent, unread, notifications] = await Promise.all([
+  const [profile, { data: conversations }, consent, unread, [notifications, licensePending]] = await Promise.all([
     getProfile(user.id),
     supabase.from('conversations').select('id, title')
       .eq('user_id', user.id).eq('is_archived', false)
@@ -31,9 +32,15 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     // Mensajes de SOI sin leer: la burbuja de la pestaña SOI.
     unreadCount(supabase, user.id).catch(() => 0),
     // La campanita (y, si su prueba terminó, «Usa SOI un mes gratis» antes de contar).
+    // Con un link de licencia: «¿cómo vas?» en cada fecha de opinión (y la burbuja puede abrirse sola).
     getProfile(user.id)
-      .then((p) => (p?.app_role === 'persons' ? undefined : ensureRewardNotification(user.id, p)))
-      .then(() => unreadNotifications(user.id)).catch(() => 0),
+      .then(async (p) => {
+        if (p?.app_role === 'persons') return false;
+        const [, pending] = await Promise.all([ensureRewardNotification(user.id, p), ensureLicenseNotification(user.id).catch(() => false)]);
+        return pending;
+      })
+      .then(async (pending) => [await unreadNotifications(user.id), pending] as const)
+      .catch(() => [0, false] as const),
   ]);
   // Sin consentimiento legal vigente: un cuadro pequeño dentro de la app, una sola vez (ya no en el login).
   const needsConsent = consent.state !== 'ok';
@@ -62,7 +69,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           {/* Introducción de bienvenida: la primera vez y desde Ajustes (?tour=1). */}
           <Suspense fallback={null}><WelcomeTour seenAt={profile?.tour_seen_at ?? null} /></Suspense>
           {/* Tu opinión: burbuja discreta; se abre sola una vez, cuando ya tiene opinión (después de la bienvenida). */}
-          <Suspense fallback={null}><FeedbackBubble canAutoPrompt={!profile?.feedback_prompted_at && Boolean(profile?.tour_seen_at)} reward={rewardEligible(profile)} /></Suspense>
+          <Suspense fallback={null}><FeedbackBubble canAutoPrompt={(licensePending || !profile?.feedback_prompted_at) && Boolean(profile?.tour_seen_at)} reward={rewardEligible(profile)} /></Suspense>
         </>
       )}
       <TimezoneSync stored={profile?.timezone ?? null} auto={profile?.timezone_auto ?? true} />
