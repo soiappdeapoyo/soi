@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { AlmaMood } from '@/config/alma';
 import { RIG_BOXES, RIG_BROWS, RIG_CHEEKS, RIG_EYES, RIG_HEART, RIG_MOUTH, RIG_PIVOTS, RIG_W, type RigLayer } from '@/config/alma-rig';
 import type { AlmaEvent } from '@/lib/alma';
+import { voiceLevel } from '@/lib/voice/player';
 import {
   GESTURE_MS, NEUTRAL, blinkAmount, browPath, frame, lidPaths, lowLidPath, mouthShape, nextBlink, type Pose,
 } from '@/lib/alma-rig';
@@ -120,7 +121,7 @@ export function AlmaRig({ mood, talking, speaking, listening, thinking, listenSi
       if (gest.current) { gp = (now - gest.current.start) / GESTURE_MS[gest.current.kind]; gk = gest.current.kind; if (gp >= 1) gest.current = null; }
       const lookNow = look && now - look.at < 2500 ? look : null;
       const target = frame({
-        t: (now - t0) / 1000, mood: P.mood, speaking: P.speaking, talking: P.talking, listening: P.listening, thinking: P.thinking,
+        t: (now - t0) / 1000, mood: P.mood, speaking: P.speaking, level: P.speaking ? voiceLevel() : null, talking: P.talking, listening: P.listening, thinking: P.thinking,
         listenSide: P.listenSide, gestureKind: gk, gestureP: gp, look: lookNow, blink: still ? 0 : blinkAmount(now - blink.at, blink.double), still,
       });
       for (const k of KEYS) {

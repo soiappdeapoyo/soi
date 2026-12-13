@@ -138,3 +138,19 @@ describe('Alma viva (movimiento cuadro por cuadro)', () => {
     expect(mouthShape(0.6, 0.5, 1, 18).fill).not.toBe('');
   });
 });
+
+import { almaEmpathy } from '@/lib/alma';
+
+describe('Alma siente mientras escribes y habla con el volumen real', () => {
+  it('reacciona a señales claras y no inventa sin ellas', () => {
+    expect(almaEmpathy('tengo mucha ansiedad hoy')).toBe('preocupada');
+    expect(almaEmpathy('por fin lo logré')).toBe('emocionada');
+    expect(almaEmpathy('estoy triste')).toBe('triste');
+    expect(almaEmpathy('hola')).toBeNull();
+    expect(almaEmpathy('ok')).toBeNull();
+  });
+  it('con el volumen de su voz, la boca sigue al audio (silencio = cerrada)', () => {
+    expect(frame({ t: 1, mood: 'feliz', speaking: true, level: 0 }).mouthOpen).toBeLessThan(0.1);
+    expect(frame({ t: 1, mood: 'feliz', speaking: true, level: 1 }).mouthOpen).toBeGreaterThan(0.7);
+  });
+});

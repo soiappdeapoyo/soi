@@ -6,6 +6,7 @@ import { Cta } from '@/components/landing/cta';
 import { Thinking } from '@/components/chat/thinking';
 import { LandingAlma } from '@/components/landing/landing-alma';
 import { ALMA_MOODS, type AlmaMood } from '@/config/alma';
+import { almaEmpathy } from '@/lib/alma';
 import { authorFromUrl } from '@/components/landing/author-picker';
 import { track } from '@/components/providers/analytics';
 import { trackFunnel, visitorId } from '@/lib/analytics/funnel-client';
@@ -107,6 +108,13 @@ export function LandingChat() {
     try { localStorage.removeItem(STORE); } catch { /* nada */ }
     track('landing_chat_restart');
   }
+
+  // Mientras escribe, Alma ya siente lo que cuenta (reglas, sin IA); la respuesta decide después.
+  useEffect(() => {
+    if (busy) return;
+    const t = setTimeout(() => { const m = almaEmpathy(input); if (m) setMood(m); }, 350);
+    return () => clearTimeout(t);
+  }, [input, busy]);
 
   const designing = busy && landingPhase(messages) === 'design';
 

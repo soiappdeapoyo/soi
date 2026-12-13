@@ -20,6 +20,19 @@ export function setVoiceActive(on: boolean) {
   if (on) { if (!voiceOn) { voiceOn = true; voiceListeners.forEach((fn) => fn(true)); } return; }
   voiceOff = setTimeout(() => { if (voiceOn) { voiceOn = false; voiceListeners.forEach((fn) => fn(false)); } }, 450);
 }
+/* ---------- Volumen real de la voz (para que la boca de Alma se mueva con lo que suena) ---------- */
+const envelopes = new Map<string, Float32Array>();
+/** Volumen de un audio cada 20 ms (0 … 1), calculado aparte: el audio nunca pasa por Web Audio. */
+export function registerEnvelope(url: string, env: Float32Array) { envelopes.set(url, env); }
+/** Cuánto suena la voz justo ahora; null si no se sabe (voz del navegador o aún sin analizar). */
+export function voiceLevel(): number | null {
+  const p = player;
+  if (!p || p.paused || !voiceOn) return null;
+  const env = envelopes.get(p.src);
+  if (!env) return null;
+  return env[Math.floor(p.currentTime / 0.02)] ?? 0;
+}
+
 export function onVoiceActivity(fn: (on: boolean) => void) {
   voiceListeners.add(fn); fn(voiceOn);
   return () => { voiceListeners.delete(fn); };

@@ -11,7 +11,7 @@ import { PAYWALL_MESSAGE } from '@/config/plans';
 import { buttonClass } from '@/components/ui/button';
 import { MessageBubble } from './message-bubble';
 import { Thinking } from './thinking';
-import { almaMood } from '@/lib/alma';
+import { almaEmpathy, almaMood } from '@/lib/alma';
 import { almaPerceive, almaReact, almaSet, setAlmaNote } from '@/lib/alma-store';
 import { moodAt, parseAlma } from '@/lib/alma-marks';
 import { TOOL_STATUS } from '@/lib/thinking-phrases';
@@ -210,21 +210,28 @@ export function ChatView({ conversationId: initialId, initialMessages = [], agen
     if (window.matchMedia('(pointer: coarse)').matches) inputRef.current?.blur();
   }
 
-  // Mientras su voz suena, Alma siente lo que va diciendo: sus marcas se reparten a lo largo del audio.
-  const voiceTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  // Mientras su voz suena, Alma siente lo que va diciendo: cada marca se activa cuando la voz llega a esa
+  // parte del texto (por dónde va el audio, o la palabra que dice la voz del navegador).
+  const voicePoll = useRef<ReturnType<typeof setInterval> | undefined>(undefined);
   async function speakText(t: string) {
     unlockAudio(); // síncrono, dentro del toque en "Escuchar" (iOS)
     almaPerceive.listened();
-    voiceTimers.current.forEach(clearTimeout); voiceTimers.current = [];
+    clearInterval(voicePoll.current);
     const msg = messages.find((m) => m.role === 'assistant' && parseAlma(m.parts.map((p) => (p.type === 'text' ? p.text : '')).join('')).clean === t);
-    if (msg) {
-      const { marks, clean } = parseAlma(msg.parts.map((p) => (p.type === 'text' ? p.text : '')).join(''));
-      const total = Math.max(1, clean.length), secs = clean.length / 14;
-      const first = moodAt(marks, 0); if (first) almaSet({ mood: first.mood });
-      for (const m of marks) if (m.at > 0) voiceTimers.current.push(setTimeout(() => { almaSet({ mood: m.mood }); if (m.gesture) almaReact(m.gesture); }, (m.at / total) * secs * 1000 + 600));
-    }
-    const { speak } = await import('@/lib/voice/tts');
-    await speak(t, { style: 'chat' });
+    const marks = msg ? parseAlma(msg.parts.map((p) => (p.type === 'text' ? p.text : '')).join('')).marks : [];
+    const first = moodAt(marks, 0); if (first) almaSet({ mood: first.mood });
+    const tts = await import('@/lib/voice/tts');
+    let fired = marks.filter((m) => m.at <= 0).length;
+    if (fired < marks.length) voicePoll.current = setInterval(() => {
+      const now = tts.speechPosition();
+      if (!now || now.text !== t) return;
+      while (fired < marks.length && marks[fired]!.at <= now.pos) {
+        const m = marks[fired++]!;
+        almaSet({ mood: m.mood }); if (m.gesture) almaReact(m.gesture);
+      }
+      if (fired >= marks.length) clearInterval(voicePoll.current);
+    }, 90);
+    try { await tts.speak(t, { style: 'chat' }); } finally { clearInterval(voicePoll.current); }
   }
 
   const a = activeAgent && activeAgent !== 'crisis' ? AGENTS[activeAgent] : null;
@@ -236,12 +243,20 @@ export function ChatView({ conversationId: initialId, initialMessages = [], agen
   useEffect(() => { almaSet({ thinking: waiting, talking: Boolean(speaking) }); }, [waiting, speaking]);
   // Mientras escribes, asiente (con freno: no en cada tecla).
   const typed = useRef({ len: 0, at: 0 });
+  const empathy = useRef<string | null>(null);
   useEffect(() => {
     almaSet({ listening: input.trim().length > 0 });
     almaPerceive.typing(input.length, typed.current.len);
     const now = Date.now();
     if (input.length > typed.current.len && now - typed.current.at > 450) { almaReact('type'); typed.current.at = now; }
     typed.current.len = input.length;
+    // Siente lo que vas contando antes de que lo envíes (una señal clara, con una pausa corta para no parpadear).
+    const t = setTimeout(() => {
+      const m = almaEmpathy(input);
+      if (m && m !== empathy.current) { empathy.current = m; almaSet({ mood: m }); }
+      if (!input.trim()) empathy.current = null;
+    }, 350);
+    return () => clearTimeout(t);
   }, [input]);
   // Alma ES la IA: mientras escribe, sus marcas ([[alma:emoción|gesto]]) mueven su cuerpo justo donde
   // las pone. Si una respuesta no trae marcas, respaldo por reglas. Su nota queda para cuando la toques.

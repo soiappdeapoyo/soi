@@ -2,7 +2,7 @@
 
 import { DEFAULT_GUIDE_VOICE, guideVoice, type VoiceStyle } from '@/config/voices';
 import { cueIdFor, cueUrl } from '@/config/voice-cues';
-import { getPlayer, isUnlocked, setVoiceActive, unlockAudio } from './player';
+import { getPlayer, isUnlocked, registerEnvelope, setVoiceActive, unlockAudio } from './player';
 
 export { unlockAudio };
 
@@ -85,7 +85,7 @@ function fetchAudio(text: string, style: VoiceStyle, voice?: string): Promise<st
       if (cuesOff) return null;
       try {
         const res = await fetch(cueUrl(voice ?? currentVoice, cueId));
-        if (res.ok) return URL.createObjectURL(await res.blob());
+        if (res.ok) { const u = URL.createObjectURL(await res.blob()); void analyzeVoice(u); return u; }
       } catch { /* respaldo: la voz del navegador */ }
       cuesOff = true;
       return null;
@@ -101,7 +101,7 @@ function fetchAudio(text: string, style: VoiceStyle, voice?: string): Promise<st
           if (++neuralErrors >= 2) { neuralOff = true; return null; }
           continue;
         }
-        if (res.ok) { neuralErrors = 0; return URL.createObjectURL(await res.blob()); }
+        if (res.ok) { neuralErrors = 0; const u = URL.createObjectURL(await res.blob()); void analyzeVoice(u); return u; }
       } catch { /* reintento */ }
     }
     return null;
@@ -109,6 +109,34 @@ function fetchAudio(text: string, style: VoiceStyle, voice?: string): Promise<st
   audioCache.set(key, p);
   void p.then((u) => { if (!u) audioCache.delete(key); });
   return p;
+}
+
+/** Volumen del audio cada 20 ms, en segundo plano (decodifica una copia; la reproducción no se toca). */
+export async function analyzeVoice(url: string) {
+  try {
+    const Off = window.OfflineAudioContext ?? (window as unknown as { webkitOfflineAudioContext?: typeof OfflineAudioContext }).webkitOfflineAudioContext;
+    if (!Off) return;
+    const buf = await (await fetch(url)).arrayBuffer();
+    const audio = await new Promise<AudioBuffer>((ok, bad) => { const r = new Off(1, 2, 24000).decodeAudioData(buf, ok, bad); if (r && 'then' in r) r.then(ok, bad); });
+    const ch = audio.getChannelData(0), win = Math.max(1, Math.round(audio.sampleRate * 0.02));
+    const n = Math.ceil(ch.length / win), env = new Float32Array(n);
+    for (let i = 0; i < n; i++) { let s = 0; const a = i * win, b = Math.min(ch.length, a + win); for (let j = a; j < b; j++) s += ch[j]! * ch[j]!; env[i] = Math.sqrt(s / Math.max(1, b - a)); }
+    const sorted = Array.from(env).sort((x, y) => x - y), ref = sorted[Math.floor(n * 0.95)] || 1;
+    for (let i = 0; i < n; i++) env[i] = Math.min(1, Math.sqrt(env[i]! / ref)) * (env[i]! / ref > 0.06 ? 1 : 0);
+    registerEnvelope(url, env);
+  } catch { /* sin análisis: la boca usa su ritmo de sílabas */ }
+}
+
+/* ---------- Por dónde va la voz (para que Alma cambie de emoción justo en esa parte del texto) ---------- */
+let prog: { text: string; total: number; starts: number[]; lens: number[]; idx: number; neural: boolean; part: number; boundary: number } | null = null;
+/** Posición aproximada (en caracteres del texto que se pasó a speak) de lo que está sonando ahora. */
+export function speechPosition(): { text: string; pos: number } | null {
+  if (!prog) return null;
+  const { idx, starts, lens, total, text } = prog;
+  let inChunk = 0;
+  if (prog.neural) { const p = getPlayer(); if (p && p.duration > 0 && Number.isFinite(p.duration)) inChunk = Math.min(1, p.currentTime / p.duration) * (lens[idx] ?? 0); }
+  else inChunk = prog.part + prog.boundary;
+  return { text, pos: Math.round(((starts[idx] ?? 0) + inChunk) / Math.max(1, total) * text.length) };
 }
 
 /** Prepara el audio de un texto (p. ej. el siguiente paso del Moment) para que empiece sin espera. */
@@ -144,6 +172,8 @@ export async function speak(text: string, opts?: Opts & { voice?: string }) {
   const chunks = chunkForVoice(text.slice(0, 6000));
   if (!chunks.length) return;
   speaking = true;
+  { const starts: number[] = []; let acc = 0; for (const c of chunks) { starts.push(acc); acc += c.length + 1; }
+    prog = { text, total: acc, starts, lens: chunks.map((c) => c.length), idx: 0, neural: true, part: 0, boundary: 0 }; }
   try {
     // Se preparan 2 fragmentos por adelantado mientras suena el actual (la voz no se corta entre párrafos).
     const ahead = (i: number) => (i < chunks.length ? fetchAudio(chunks[i]!, style, opts?.voice) : null);
@@ -153,12 +183,13 @@ export async function speak(text: string, opts?: Opts & { voice?: string }) {
       const url = await next;
       if (mine !== generation) return;
       if (i + 1 < chunks.length) { next = ahead(i + 1)!; ahead(i + 3); }
+      if (prog) { prog.idx = i; prog.neural = Boolean(url); prog.part = 0; prog.boundary = 0; }
       if (url) await playUrl(url, mine);
       else await browserSpeak(chunks[i]!, mine, opts?.rate ?? (style === 'calm' || style === 'breath' ? 0.85 : 1));
       if (opts?.pauseMs && mine === generation && i + 1 < chunks.length) await new Promise((r) => setTimeout(r, opts.pauseMs));
     }
   } finally {
-    if (mine === generation) speaking = false;
+    if (mine === generation) { speaking = false; prog = null; }
   }
 }
 
@@ -182,6 +213,7 @@ function stopCurrent() {
 export function stopSpeaking() {
   generation++;
   speaking = false;
+  prog = null;
   stopCurrent();
 }
 
@@ -201,9 +233,13 @@ async function browserSpeak(text: string, mine: number, rate: number) {
   const all = await loadVoices();
   const voice = all.find((v) => /natural|neural|online/i.test(v.name) && v.lang.toLowerCase().startsWith('es'))
     ?? all.find((v) => v.lang === 'es-MX') ?? all.find((v) => v.lang.toLowerCase().startsWith('es')) ?? null;
+  let offset = 0;
   for (const part of splitForSpeech(text)) {
     if (mine !== generation) return;
+    if (prog) { prog.part = offset; prog.boundary = 0; }
+    offset += part.length + 1;
     const u = new SpeechSynthesisUtterance(part);
+    u.onboundary = (e) => { if (prog) prog.boundary = e.charIndex; };
     u.lang = voice?.lang ?? 'es-MX';
     if (voice) u.voice = voice;
     u.rate = rate;

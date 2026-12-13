@@ -108,6 +108,8 @@ export type FrameInput = {
   t: number; mood: AlmaMood;
   /** Su voz suena (Escuchar, nota de voz). */
   speaking?: boolean;
+  /** Volumen real de su voz ahora (0 … 1); null = se usa el ritmo de sílabas. */
+  level?: number | null;
   /** Escribe la respuesta (texto en camino). */
   talking?: boolean;
   listening?: boolean; thinking?: boolean;
@@ -161,7 +163,7 @@ export function frame(f: FrameInput): Pose {
     o.earL += 5; o.earR -= 5; o.mouthOpen = Math.min(o.mouthOpen, 0.08); o.mouthSmile = Math.max(o.mouthSmile, 0.45);
   }
   if (f.speaking || f.talking) {
-    const a = syllable(t) * (f.speaking ? 1 : 0.55);
+    const a = f.speaking && f.level != null ? f.level : syllable(t) * (f.speaking ? 1 : 0.55);
     o.mouthOpen = 0.06 + a * 0.72; o.mouthW = Math.max(0.7, o.mouthW) * (0.86 + a * 0.2);
     o.headY -= a * 1.6; o.headRot += 1.4 * S(t * 2.1);
     o.browL += a * 1.4 * (S(t * 0.7) > 0 ? 1 : 0.3); o.browR += a * 1.2 * (S(t * 0.7) > 0 ? 1 : 0.3);

@@ -45,6 +45,25 @@ export function almaMood({ userText, tools = [], opener }: AlmaInput): AlmaMood 
   return 'feliz';
 }
 
+/**
+ * Mientras escribes, Alma ya siente lo que vas contando (sin IA ni tokens): solo si hay una señal clara.
+ * Ante ansiedad se preocupa contigo; la respuesta de la IA decide después cómo se queda.
+ */
+export function almaEmpathy(text: string): AlmaMood | null {
+  const t = norm(text);
+  if (t.trim().length < 3) return null;
+  if (detectCrisis(text)) return 'tranquila';
+  if (SAD.test(t)) return 'triste';
+  if (ANXIOUS.test(t)) return 'preocupada';
+  if (WIN.test(t)) return 'emocionada';
+  if (THANKS.test(t)) return 'agradecida';
+  if (WORRIED.test(t)) return 'preocupada';
+  if (PLAYFUL.test(t)) return 'coqueta';
+  if (UNSURE.test(t)) return 'pensativa';
+  if (DRIVE.test(t)) return 'motivada';
+  return null;
+}
+
 /* ---------- Alma flotante ---------- */
 
 export type AlmaEvent = 'hop' | 'celebrate' | 'giggle' | 'glance-left' | 'glance-right' | 'lean-up' | 'lean-down' | 'mood' | 'type' | 'sent' | 'closer' | 'breathe' | 'wave';
