@@ -283,6 +283,7 @@ Cuentas separadas de SOI (`app_role = 'persons'`): practican conversaciones (cit
 - **Tamaño dinámico** (`almaScale`, puro y testeado; escala desde su esquina con un rebote): celebrar 1.35 > hablar 1.22 > scroll 0.84 > pensar o un aviso 1.1 > escucharte 1.08 > sin actividad 45 s 0.82.
 - En el chat ya no hay caritas junto a los mensajes (una sola Alma); la celebración del Moment sí la muestra grande.
 - **En la landing** (`LandingAlma`, `src/components/landing/landing-alma.tsx`): arriba del chat se presenta («¡Hola! Soy Alma, la IA de SOI…»); el chat de la landing también es Alma (`BASE` en `/api/landing-chat`) y cada respuesta trae `mood` (la IA elige su emoción en el esquema; crisis → tranquila); piensa mientras responde, se inclina mientras escribes y entrega el Moment («Lo diseñé pensando en ti»). Gestos compartidos en `src/components/alma/gestures.ts`.
+- **Bocetos para Rive** (`/panel/alma`, `src/lib/admin/alma-sketches.ts`, `/api/panel/alma`): láminas de partes (cabeza, ojos, bocas, brazos, cuerpo, poses) generadas con OpenRouter (`AI_MODEL_IMAGE_OPENROUTER`) usando sus renders como referencia; se guardan en `run-media/admin/alma/<lámina>/` (privado, enlaces firmados) y se auditan (`alma_boceto`). La hoja del animador está en `docs/alma-rive/`.
 - **Pendiente:** presentarse en el recorrido de bienvenida, Hoy y los avisos; brazo derecho completo y más poses (necesita una hoja nueva con las partes separadas o un rig en Rive).
 
 ## 💌 SOI te escribe primero (coach como un amigo)

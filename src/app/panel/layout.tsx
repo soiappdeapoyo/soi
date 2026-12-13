@@ -16,6 +16,7 @@ const NAV = [
   { href: '/panel/hablame', label: 'Háblame' },
   { href: '/panel/marketing', label: 'Marketing' },
   { href: '/panel/avisos', label: 'Avisos' },
+  { href: '/panel/alma', label: 'Alma' },
   { href: '/panel/ajustes', label: 'Ajustes' },
   { href: '/panel/terminos', label: 'Términos' },
   { href: '/panel/auditoria', label: 'Auditoría' },
