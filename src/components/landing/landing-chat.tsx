@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowUp, Phone, Play } from 'lucide-react';
 import { Cta } from '@/components/landing/cta';
 import { Thinking } from '@/components/chat/thinking';
+import { LandingAlma } from '@/components/landing/landing-alma';
+import { ALMA_MOODS, type AlmaMood } from '@/config/alma';
 import { authorFromUrl } from '@/components/landing/author-picker';
 import { track } from '@/components/providers/analytics';
 import { trackFunnel, visitorId } from '@/lib/analytics/funnel-client';
@@ -30,6 +32,7 @@ export function LandingChat() {
   const [resources, setResources] = useState<Saved['resources']>(null);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
+  const [mood, setMood] = useState<AlmaMood>('feliz');
   const [error, setError] = useState<{ text: string; retry: boolean } | null>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -63,11 +66,14 @@ export function LandingChat() {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ messages: history, de, vid: visitorId(), tz: Intl.DateTimeFormat().resolvedOptions().timeZone }),
       });
-      const data = await res.json().catch(() => ({})) as { reply?: string; moment?: DraftView; crisis?: boolean; resources?: Saved['resources']; error?: string; retry?: boolean };
+      const data = await res.json().catch(() => ({})) as { mood?: string; reply?: string; moment?: DraftView; crisis?: boolean; resources?: Saved['resources']; error?: string; retry?: boolean };
       if (!res.ok || !data.reply) {
         setError({ text: data.error ?? 'No pude responder ahora. Inténtalo otra vez.', retry: data.retry ?? res.status >= 500 });
+        setMood('preocupada');
         return;
       }
+      // Alma siente lo que la IA decidió al responder (se ve en su cara).
+      setMood(data.mood && data.mood in ALMA_MOODS ? data.mood as AlmaMood : data.moment ? 'motivada' : 'feliz');
       const next = [...history, { role: 'assistant' as const, text: data.reply }];
       setMessages(next);
       setMoment(data.moment ?? null);
@@ -93,7 +99,7 @@ export function LandingChat() {
   }
 
   function restart() {
-    setMessages([]); setMoment(null); setResources(null); setError(null);
+    setMessages([]); setMoment(null); setResources(null); setError(null); setMood('feliz');
     try { localStorage.removeItem(STORE); } catch { /* nada */ }
     track('landing_chat_restart');
   }
@@ -104,16 +110,22 @@ export function LandingChat() {
 
   // Estilo DeepSeek / ChatGPT: vacío es solo el cuadro grande para escribir y las sugerencias debajo;
   // al escribir, la conversación crece arriba del mismo cuadro.
+  // Alma se presenta antes de la primera palabra; con el Moment listo, lo entrega ella.
+  const speech = !started
+    ? '¡Hola! Soy Alma, la IA de SOI. Cuéntame qué te pasa y te diseño tu práctica ahora mismo.'
+    : moment && !busy ? 'Lo diseñé pensando en ti. ¿Empezamos?' : null;
+
   return (
     <div>
+      <LandingAlma mood={mood} thinking={busy} listening={!busy && input.trim().length > 0} speech={speech} />
       <div className="overflow-hidden rounded-[28px] bg-white text-soi-ink shadow-raised">
         {started && (
-          <ul ref={listRef} aria-live="polite" aria-label="Conversación con SOI" className="flex max-h-[min(60vh,30rem)] flex-col gap-3 overflow-y-auto p-4 sm:p-5">
+          <ul ref={listRef} aria-live="polite" aria-label="Conversación con Alma" className="flex max-h-[min(60vh,30rem)] flex-col gap-3 overflow-y-auto p-4 sm:p-5">
             {messages.map((m, i) => (
               <li key={i} className={m.role === 'user'
                 ? 'ml-auto max-w-[88%] whitespace-pre-wrap rounded-[18px] rounded-tr-md bg-soi-ink px-4 py-2.5 text-[15px] leading-relaxed text-white'
                 : 'max-w-[88%] whitespace-pre-wrap rounded-[18px] rounded-tl-md bg-soi-tray px-4 py-2.5 text-[15px] leading-relaxed'}>
-                <span className="sr-only">{m.role === 'user' ? 'Tú: ' : 'SOI: '}</span>{m.text}
+                <span className="sr-only">{m.role === 'user' ? 'Tú: ' : 'Alma: '}</span>{m.text}
               </li>
             ))}
             {busy && <Thinking text={messages[messages.length - 1]?.text ?? ''} tool={designing ? 'Diseñando tu Moment…' : null} />}
@@ -168,11 +180,11 @@ export function LandingChat() {
           </div>
         ) : (
           <form onSubmit={(e) => { e.preventDefault(); submit(input); }} className={started ? 'border-t border-black/5 p-3 sm:p-4' : 'p-3 sm:p-4'}>
-            <label htmlFor="landing-chat-input" className="sr-only">Cuéntale a SOI qué te pasa</label>
+            <label htmlFor="landing-chat-input" className="sr-only">Cuéntale a Alma qué te pasa</label>
             <textarea id="landing-chat-input" ref={inputRef} rows={started ? 1 : 3} value={input} maxLength={LANDING_MAX_CHARS} disabled={!canWrite}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(input); } }}
-              placeholder={mine ? 'Cuéntale a SOI cómo te sientes o qué quieres lograr…' : 'Cuéntame qué te pasa hoy o qué quieres lograr…'}
+              placeholder={mine ? 'Cuéntale a Alma cómo te sientes o qué quieres lograr…' : 'Cuéntame qué te pasa hoy o qué quieres lograr…'}
               className="block max-h-40 w-full resize-none bg-transparent px-2 py-1.5 text-base leading-relaxed outline-none [field-sizing:content] placeholder:text-soi-muted disabled:opacity-60" />
             <div className="mt-2 flex items-center justify-between gap-3">
               <span className="pl-2 text-xs text-soi-muted">{started ? '' : 'Sin cuenta para escribir · Guiado por voz'}</span>

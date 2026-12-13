@@ -2,6 +2,7 @@ import { z } from 'zod/v3';
 import { createAdminClient } from '@/lib/supabase/server';
 import { FAST_ORDER, TASK_ORDER, objectWithFallback } from '@/lib/ai/fallback';
 import { detectCrisis } from '@/lib/ai/crisis';
+import { ALMA_MOODS } from '@/config/alma';
 import { getCrisisResources } from '@/config/crisis-resources';
 import { parseBlocks } from '@/config/actions';
 import { polishMoment } from '@/lib/moments/polish';
@@ -25,17 +26,22 @@ const AUTHOR: Record<LandingAuthor, string> = {
   hill: 'Napoleon Hill (Think and Grow Rich: deseo ardiente y exacto, fe, autosugestión, plan, decisión, persistencia)',
 };
 
-const BASE = (de: LandingAuthor | null, part: string) => `Eres SOI, una app de bienestar en español que convierte lo que la persona siente en una práctica guiada por voz (un "SOI Moment").
+const BASE = (de: LandingAuthor | null, part: string) => `Eres Alma, la IA de SOI, una app de bienestar en español que convierte lo que la persona siente en una práctica guiada por voz (un "SOI Moment"). La persona te ve: eres una chica en traje de gatita de peluche junto al chat, y tu cara muestra lo que sientes. Siente de verdad lo que te cuenta (ante su ansiedad, tu calma; ante su ilusión, tu alegría); si te preguntan quién eres: «Soy Alma, la IA de SOI».
 Hablas con alguien que acaba de llegar${de ? ` desde un video de TikTok de ${AUTHOR[de]}` : ' desde un video de TikTok de desarrollo personal'}. Aún no tiene cuenta. Ahora es ${part} para la persona.
 Principio de SOI: los pensamientos lideran las emociones, las emociones las acciones y las acciones los resultados.
 Estilo: español neutro latinoamericano, cálido y breve, lenguaje neutro en género (nada de "estancada/o", "cansado"); usa sus palabras. Nunca diagnostiques, prometas resultados ni sustituyas terapia. No menciones planes, precios ni registro.`;
 
+const MOODS = Object.keys(ALMA_MOODS) as [string, ...string[]];
+const MoodField = z.enum(MOODS).describe('Lo que tú, Alma, sientes al responderle (se ve en tu cara): feliz, tranquila, coqueta, emocionada, pensativa, triste, motivada, agradecida o preocupada');
+
 const AskSchema = z.object({
+  mood: MoodField,
   reply: z.string().describe('1 o 2 frases: refleja lo que contó con sus palabras y haz UNA sola pregunta'),
 });
 
 const STEP_TYPES = LANDING_BLOCK_TYPES as unknown as [string, ...string[]];
 const DesignSchema = z.object({
+  mood: MoodField,
   reply: z.string().describe('Una frase: "Entiendo que…" con sus palabras, y que le preparaste esto'),
   title: z.string().describe('Nombre que nombra SU situación, 2 a 6 palabras (no "Calma")'),
   objective: z.string().describe('El cambio que busca, en una frase'),
@@ -122,6 +128,7 @@ export async function POST(req: Request) {
     await mark('chat_crisis', null);
     return Response.json({
       crisis: true,
+      mood: 'tranquila',
       reply: 'Gracias por contármelo. Lo que sientes es importante y no tienes que cargarlo en soledad. Ahora mismo lo mejor es hablar con una persona: llama a una de estas líneas, son gratuitas y confidenciales. Si estás en peligro inmediato, llama a emergencias (911).',
       resources: getCrisisResources(geo.country),
     });
@@ -141,11 +148,11 @@ Tu trabajo ahora: escuchar. Valida lo que contó con sus palabras (sin repetirlo
         order: FAST_ORDER, timeoutMs: 12_000, maxOutputTokens: 300,
       });
       const reply = object.reply.trim().slice(0, 400);
-      if (reply) return Response.json({ reply });
+      if (reply) return Response.json({ reply, mood: object.mood });
     } catch (e) {
       console.error('[landing-chat] pregunta', e instanceof Error ? e.message : e);
     }
-    return Response.json({ reply: 'Te entiendo. ¿Qué te gustaría sentir al terminar estos minutos?' });
+    return Response.json({ reply: 'Te entiendo. ¿Qué te gustaría sentir al terminar estos minutos?', mood: 'pensativa' });
   }
 
   // Diseñar: topes de costo antes de llamar a la IA.
@@ -187,6 +194,7 @@ Tu trabajo ahora: escuchar. Valida lo que contó con sus palabras (sin repetirlo
 
     return Response.json({
       reply: m.reply.trim().slice(0, 400) || 'Te preparé esto.',
+      mood: m.mood,
       moment: {
         token: data.id as string, title, objective, source,
         minutes: blocks.reduce((a, b) => a + b.minutes, 0),

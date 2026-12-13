@@ -78,7 +78,7 @@ export default async function LandingPage() {
 
         <div id="crea" className="mx-auto max-w-2xl scroll-mt-4 px-5 pb-14 pt-6 text-center sm:pb-20 sm:pt-14">
           {/* Preguntas que rotan con la respuesta de SOI debajo (el título fijo queda para lectores y buscadores). */}
-          <HeroQuestions title="Cuéntale a SOI qué te pasa. Te diseña tu práctica ahora." />
+          <HeroQuestions title="Cuéntale a Alma, la IA de SOI, qué te pasa. Te diseña tu práctica ahora." />
           <div className="mt-5 text-left sm:mt-7">
             <LandingChat />
           </div>
