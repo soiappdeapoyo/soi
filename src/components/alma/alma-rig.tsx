@@ -5,6 +5,8 @@ import type { AlmaMood } from '@/config/alma';
 import { RIG_BOXES, RIG_BROWS, RIG_CHEEKS, RIG_EYES, RIG_HEART, RIG_MOUTH, RIG_PIVOTS, RIG_W, type RigLayer } from '@/config/alma-rig';
 import type { AlmaEvent } from '@/lib/alma';
 import { voiceLevel } from '@/lib/voice/player';
+import { almaMeshes, boneMatrices, boneUniform, clampArmL, clampArmR } from '@/lib/alma-mesh';
+import { createMeshRenderer, type MeshRenderer } from './alma-mesh-gl';
 import {
   GESTURE_MS, NEUTRAL, blinkAmount, browPath, frame, lidPaths, lowLidPath, mouthShape, nextBlink, type Pose,
 } from '@/lib/alma-rig';
@@ -22,6 +24,17 @@ const PAD = (640 - RIG_W) / 2; // la caja es cuadrada: Alma queda centrada
 
 const img = (k: RigLayer) => `/alma/rig/${k}.webp`;
 const LAYERS: RigLayer[] = ['tail', 'body', 'footL', 'footR', 'armR', 'head', 'eyeL', 'eyeR', 'lidL', 'lidR', 'earL', 'earR', 'armL', 'sparkle'];
+/** Con malla: una sola imagen deformable + el brazo encima; los ojos, párpados y destellos siguen siendo capas. */
+const MESH_BASE = '/alma/mesh-base.webp';
+const MESH_OVERLAYS: RigLayer[] = ['eyeL', 'eyeR', 'lidL', 'lidR', 'sparkle'];
+/** La zona del render que cubre el lienzo: más grande que la caja, para que saltar o crecer no se corte. */
+const VIEW = { x: -PAD - 80, y: -140, w: 800, h: 840 } as const;
+let meshCache: ReturnType<typeof almaMeshes> | null = null;
+const loadImage = (src: string, priority?: boolean) => new Promise<HTMLImageElement | null>((done) => {
+  const i = new Image(); if (priority) i.fetchPriority = 'high';
+  i.onload = () => done(i); i.onerror = () => done(null); i.src = src;
+});
+const webglOk = () => { try { return Boolean(document.createElement('canvas').getContext('webgl')); } catch { return false; } };
 const rot = (a: number, [x, y]: readonly [number, number] | readonly number[]) => `rotate(${a.toFixed(2)} ${x} ${y})`;
 
 /**
@@ -35,20 +48,62 @@ export function AlmaRig({ mood, talking, speaking, listening, thinking, listenSi
   const g = useRef<Record<string, SVGElement | null>>({});
   const set = (k: string) => (el: SVGElement | null) => { g.current[k] = el; };
   const [loaded, setLoaded] = useState(false);
+  /** mesh = deformable (WebGL); layers = el muñeco por capas (sin WebGL o si se pierde el contexto). */
+  const [mode, setMode] = useState<'mesh' | 'layers' | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const gl = useRef<{ r: MeshRenderer; u: Float32Array<ArrayBuffer> } | null>(null);
+  const lastPose = useRef<Pose>({ ...NEUTRAL });
   const props = useRef({ mood, talking, speaking, listening, thinking, listenSide });
   props.current = { mood, talking, speaking, listening, thinking, listenSide };
   const gest = useRef<{ kind: AlmaEvent; start: number } | null>(null);
   const poke = useRef<() => void>(() => {});
 
+  useEffect(() => { setMode(webglOk() ? 'mesh' : 'layers'); }, []);
+
   // Aparece cuando todas sus partes están listas (nunca a pedazos).
   useEffect(() => {
+    if (!mode) return;
     let alive = true;
-    void Promise.all(LAYERS.map((k) => new Promise<void>((done) => {
-      const i = new Image(); if (priority) i.fetchPriority = 'high';
-      i.onload = i.onerror = () => done(); i.src = img(k);
-    }))).then(() => { if (alive) setLoaded(true); });
-    return () => { alive = false; };
-  }, [priority]);
+    if (mode === 'layers') {
+      void Promise.all(LAYERS.map((k) => loadImage(img(k), priority))).then(() => { if (alive) setLoaded(true); });
+      return () => { alive = false; };
+    }
+    const cv = canvas.current; if (!cv) return;
+    void Promise.all([loadImage(MESH_BASE, priority), loadImage(img('armL'), priority), ...MESH_OVERLAYS.map((k) => loadImage(img(k), priority))]).then(([base, arm]) => {
+      if (!alive) return;
+      meshCache ??= almaMeshes();
+      const r = base && arm ? createMeshRenderer(cv, [{ mesh: meshCache.base, image: base }, { mesh: meshCache.arm, image: arm }]) : null;
+      if (!r) { setMode('layers'); return; }
+      gl.current = { r, u: new Float32Array(81) };
+      layout();
+      setLoaded(true);
+    });
+    const onLost = (e: Event) => { e.preventDefault(); gl.current = null; setLoaded(false); setMode('layers'); };
+    cv.addEventListener('webglcontextlost', onLost);
+    // el lienzo sigue a la caja (la misma proporción que el viewBox del SVG, centrado)
+    function layout() {
+      const b = box.current, c = canvas.current, g0 = gl.current; if (!b || !c || !g0) return;
+      const cw = b.clientWidth, ch = b.clientHeight; if (!cw || !ch) return;
+      const s = Math.min(cw / 640, ch / 660), ox = (cw - 640 * s) / 2, oy = (ch - 660 * s) / 2;
+      const left = ox + (VIEW.x + PAD) * s, top = oy + (VIEW.y + 20) * s, w = VIEW.w * s, h = VIEW.h * s;
+      Object.assign(c.style, { left: `${left}px`, top: `${top}px`, width: `${w}px`, height: `${h}px` });
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+      g0.r.resize(Math.max(1, Math.round(w * dpr)), Math.max(1, Math.round(h * dpr)));
+      drawMesh(lastPose.current);
+    }
+    const ro = new ResizeObserver(() => layout());
+    if (box.current) ro.observe(box.current);
+    return () => {
+      alive = false; ro.disconnect(); cv.removeEventListener('webglcontextlost', onLost);
+      gl.current?.r.dispose(); gl.current = null;
+    };
+  }, [mode, priority]);
+
+  function drawMesh(p: Pose) {
+    const g0 = gl.current; if (!g0) return;
+    g0.r.draw(boneUniform(boneMatrices(p), g0.u), [VIEW.x, VIEW.y, VIEW.w, VIEW.h]);
+  }
 
   // Un gesto nuevo empieza ahora.
   useEffect(() => {
@@ -77,13 +132,15 @@ export function AlmaRig({ mood, talking, speaking, listening, thinking, listenSi
     window.addEventListener('pointerdown', onMove, { passive: true });
 
     const apply = (p: Pose) => {
+      lastPose.current = p;
+      drawMesh(p);
       const G = g.current;
       const [rx, ry] = RIG_PIVOTS.root;
       G.root?.setAttribute('transform', `translate(0 ${p.y.toFixed(2)}) translate(${rx} ${ry}) rotate(${p.rot.toFixed(2)}) scale(${p.sx.toFixed(4)} ${p.sy.toFixed(4)}) translate(${-rx} ${-ry})`);
       G.head?.setAttribute('transform', `translate(${p.headX.toFixed(2)} ${p.headY.toFixed(2)}) ${rot(p.headRot, RIG_PIVOTS.head)}`);
       // El brazo viene hacia ti (escorzo): más de ~40° taparía la cara.
-      G.armL?.setAttribute('transform', rot(Math.max(-22, Math.min(40, p.armL)), RIG_PIVOTS.armL));
-      G.armR?.setAttribute('transform', rot(Math.max(-5, p.armR), RIG_PIVOTS.armR));
+      G.armL?.setAttribute('transform', rot(clampArmL(p.armL), RIG_PIVOTS.armL));
+      G.armR?.setAttribute('transform', rot(clampArmR(p.armR), RIG_PIVOTS.armR));
       G.footL?.setAttribute('transform', rot(p.footL, RIG_PIVOTS.footL));
       G.footR?.setAttribute('transform', rot(p.footR, RIG_PIVOTS.footR));
       G.tail?.setAttribute('transform', rot(p.tail, RIG_PIVOTS.tail));
@@ -173,23 +230,27 @@ export function AlmaRig({ mood, talking, speaking, listening, thinking, listenSi
     );
   };
 
+  // con malla, el cuerpo lo dibuja el lienzo; el SVG solo pone encima la cara viva (ojos, cejas, boca, rubor) y los destellos
+  const part = (k: RigLayer) => (mode === 'layers' ? im(k) : null);
   return (
-    <svg ref={svg} viewBox={`${-PAD} -20 640 660`} width="100%" height="100%" overflow="visible" aria-hidden="true" focusable="false"
-      className="select-none" style={{ opacity: loaded ? 1 : 0, transition: 'opacity 240ms var(--ease-out-strong, ease-out)' }}>
+    <div ref={box} aria-hidden="true" className="relative h-full w-full select-none"
+      style={{ opacity: loaded ? 1 : 0, transition: 'opacity 240ms var(--ease-out-strong, ease-out)' }}>
+    {mode === 'mesh' && <canvas ref={canvas} className="absolute" />}
+    <svg ref={svg} viewBox={`${-PAD} -20 640 660`} width="100%" height="100%" overflow="visible" focusable="false" className="absolute inset-0">
       <defs>
         <radialGradient id={`${uid}blush`}><stop offset="0" stopColor="#ff6f86" stopOpacity="0.55" /><stop offset="1" stopColor="#ff6f86" stopOpacity="0" /></radialGradient>
         <radialGradient id={`${uid}heart`}><stop offset="0" stopColor="#c9a6ff" stopOpacity="0.95" /><stop offset="0.45" stopColor="#9b6bff" stopOpacity="0.45" /><stop offset="1" stopColor="#9b6bff" stopOpacity="0" /></radialGradient>
         <clipPath id={`${uid}mouth`}><path ref={set('mouthClip')} /></clipPath>
       </defs>
       <g ref={set('root')}>
-        <g ref={set('tail')}>{im('tail')}</g>
-        {im('body')}
+        <g ref={set('tail')}>{part('tail')}</g>
+        {part('body')}
         <ellipse ref={set('heart')} cx={RIG_HEART[0]} cy={RIG_HEART[1]} rx="38" ry="34" fill={`url(#${uid}heart)`} style={{ mixBlendMode: 'screen' }} />
-        <g ref={set('footL')}>{im('footL')}</g>
-        <g ref={set('footR')}>{im('footR')}</g>
-        <g ref={set('armR')}>{im('armR')}</g>
+        <g ref={set('footL')}>{part('footL')}</g>
+        <g ref={set('footR')}>{part('footR')}</g>
+        <g ref={set('armR')}>{part('armR')}</g>
         <g ref={set('head')}>
-          {im('head')}
+          {part('head')}
           <g ref={set('blush')} opacity="0">
             {RIG_CHEEKS.map(([x, y, w, h], i) => <ellipse key={i} cx={x} cy={y} rx={w} ry={h} fill={`url(#${uid}blush)`} />)}
           </g>
@@ -204,12 +265,13 @@ export function AlmaRig({ mood, talking, speaking, listening, thinking, listenSi
             </g>
             <path ref={set('mouthLine')} fill="none" stroke="#7a2e33" strokeWidth="2.6" strokeLinecap="round" />
           </g>
-          <g ref={set('earL')}>{im('earL')}</g>
-          <g ref={set('earR')}>{im('earR')}</g>
+          <g ref={set('earL')}>{part('earL')}</g>
+          <g ref={set('earR')}>{part('earR')}</g>
         </g>
-        <g ref={set('armL')}>{im('armL')}</g>
+        <g ref={set('armL')}>{part('armL')}</g>
         <g ref={set('sparkle')}>{im('sparkle')}</g>
       </g>
     </svg>
+    </div>
   );
 }

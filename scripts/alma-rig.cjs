@@ -225,8 +225,9 @@ fs.mkdirSync(OUT, { recursive: true });
   await makeLayer('head', share.head, EXT.head);
 
   // ---------- 5) La cara: se borran boca y cejas (se dibujan vivas encima) ----------
+  let faceCover;
   {
-    const cover = await raster(ell(297, 280, 22, 21, -20) + `<path fill="#fff" d="M170 220 L174 208 C186 192 200 184 216 182 L222 188 C210 196 196 206 184 222 Z"/>` + `<path fill="#fff" d="M298 160 C302 146 320 138 336 140 C346 142 350 148 350 152 L344 156 C330 152 316 154 304 162 Z"/>`, 1.5);
+    const cover = faceCover = await raster(ell(297, 280, 22, 21, -20) + `<path fill="#fff" d="M170 220 L174 208 C186 192 200 184 216 182 L222 188 C210 196 196 206 184 222 Z"/>` + `<path fill="#fff" d="M298 160 C302 146 320 138 336 140 C346 142 350 148 350 152 L344 156 C330 152 316 154 304 162 Z"/>`, 1.5);
     const head = layers.head;
     const known = new Float32Array(N);
     for (let i = 0; i < N; i++) known[i] = (head[i * 4 + 3] / 255) * (1 - Math.min(1, cover[i] * 1.6));
@@ -280,6 +281,35 @@ fs.mkdirSync(OUT, { recursive: true });
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let c = 0; c < 4; c++) raw[(y * w + x) * 4 + c] = Math.max(0, Math.min(255, Math.round(buf[((y + y0) * W + x + x0) * 4 + c])));
     await sharp(raw, { raw: { width: w, height: h, channels: 4 } }).resize(Math.round(w * SCALE), Math.round(h * SCALE)).webp({ quality: 82, alphaQuality: 90, effort: 6 }).toFile(`${OUT}/${k}.webp`);
     manifest[k] = [x0, y0, w, h];
+  }
+  // ---------- 8) Base para la malla (Alma deformable): el render limpio en UNA sola imagen (sin capas apiladas:
+  // nunca hay costuras), con la cara sin boca ni cejas, sin destellos y, detrás del brazo izquierdo (que va en
+  // su propia malla encima), la barriga rellenada; el hueco entre la cola y el puño sigue siendo fondo ----------
+  {
+    const base = img.slice();
+    for (let i = 0; i < N; i++) if (M.sparkle[i]) base[i * 4 + 3] = 0;
+    const head = layers.head;
+    for (let i = 0; i < N; i++) { const t = Math.min(1, faceCover[i] * 1.6); if (!t) continue; for (let c = 0; c < 3; c++) base[i * 4 + c] = base[i * 4 + c] * (1 - t) + head[i * 4 + c] * t; }
+    // la huella del brazo (un poco más grande) se rellena con lo de alrededor
+    const arm = layers.armL, foot = new Uint8Array(N), R = 3;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      let v = 0; for (let dy = -R; dy <= R && !v; dy++) for (let dx = -R; dx <= R && !v; dx++) { const xx = x + dx, yy = y + dy; if (xx >= 0 && yy >= 0 && xx < W && yy < H && arm[(yy * W + xx) * 4 + 3] > 6) v = 1; }
+      foot[y * W + x] = v;
+    }
+    const known = new Float32Array(N);
+    for (let i = 0; i < N; i++) known[i] = foot[i] || hole[i] > 0.3 ? 0 : base[i * 4 + 3] / 255;
+    const keep = img.slice(); for (let i = 0; i < N * 4; i++) img[i] = base[i];
+    const col = fill(known);
+    for (let i = 0; i < N * 4; i++) img[i] = keep[i];
+    for (let i = 0; i < N; i++) {
+      if (!foot[i]) continue;
+      const open = Math.min(1, hole[i] * 1.4); // dentro del hueco: fondo
+      for (let c = 0; c < 3; c++) base[i * 4 + c] = col[i * 3 + c];
+      base[i * 4 + 3] = 255 * (1 - open);
+    }
+    const raw = Buffer.alloc(N * 4);
+    for (let i = 0; i < N * 4; i++) raw[i] = Math.max(0, Math.min(255, Math.round(base[i])));
+    await sharp(raw, { raw: { width: W, height: H, channels: 4 } }).webp({ quality: 84, alphaQuality: 92, effort: 6 }).toFile(`${OUT}/../mesh-base.webp`);
   }
   fs.writeFileSync(`${OUT}/../rig-manifest.json`, JSON.stringify(manifest)); // → copiar a src/config/alma-rig.ts
   // vista de control: todas las capas juntas (debe verse igual al original)
