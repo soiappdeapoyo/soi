@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { Alma, useAlmaVisible } from './alma';
 import { useAlmaState } from '@/lib/alma-store';
-import { ALMA_LINES, MOOD_ENTRY, almaHiddenOn, snapAlma, type AlmaEvent, type AlmaPos } from '@/lib/alma';
+import { ALMA_LINES, MOOD_ENTRY, almaHiddenOn, almaScale, snapAlma, type AlmaEvent, type AlmaPos } from '@/lib/alma';
+import { onVoiceActivity } from '@/lib/voice/player';
 import { useUnread } from '@/lib/coach/unread-store';
 import { track } from '@/components/providers/analytics';
 import { cn } from '@/lib/utils';
@@ -31,6 +32,10 @@ const GESTURES: Record<AlmaEvent, { frames: Keyframe[]; ms: number }> = {
   'lean-up': { ms: 520, frames: [{ transform: 'translateY(0) rotate(0)' }, { transform: 'translateY(-5px) rotate(-3deg)', offset: 0.35 }, { transform: 'translateY(0) rotate(0)' }] },
   'lean-down': { ms: 520, frames: [{ transform: 'translateY(0) rotate(0)' }, { transform: 'translateY(5px) rotate(3deg)', offset: 0.35 }, { transform: 'translateY(0) rotate(0)' }] },
   mood: { ms: 420, frames: [{ transform: 'scale(1)' }, { transform: 'scale(1.08, 0.93)', offset: 0.35 }, { transform: 'scale(1)' }] },
+  // Escribes: asiente cortito, como diciendo «ajá».
+  type: { ms: 260, frames: [{ transform: 'translateY(0) rotate(0)' }, { transform: 'translateY(2px) rotate(2deg) scale(1.02, 0.98)', offset: 0.4 }, { transform: 'translateY(0) rotate(0)' }] },
+  // Enviaste: un saltito hacia ti, «¡recibido!».
+  sent: { ms: 520, frames: [{ transform: 'translateY(0) scale(1)' }, { transform: 'translateY(1px) scale(1.06, 0.94)', offset: 0.18 }, { transform: 'translateY(-12px) scale(0.97, 1.04)', offset: 0.5 }, { transform: 'translateY(0) scale(1)' }] },
 };
 
 function readPos(): AlmaPos {
@@ -54,6 +59,12 @@ export function AlmaCompanion() {
   const [bubble, setBubble] = useState<string | null>(null);
   const fabRef = useRef<HTMLButtonElement>(null);
   const reactRef = useRef<HTMLSpanElement>(null);
+  const voiceRef = useRef<HTMLSpanElement>(null);
+  const [voice, setVoice] = useState(false);
+  const [scrolling, setScrolling] = useState(false);
+  const [idle, setIdle] = useState(false);
+  const [celebrating, setCelebrating] = useState(false);
+  const lastActive = useRef(Date.now());
   const reduce = useRef(false);
   const hidden = !visible || almaHiddenOn(path);
   const inChat = path === '/chat' || path.startsWith('/chat/');
@@ -76,8 +87,40 @@ export function AlmaCompanion() {
     el.animate(g.frames, { duration: g.ms, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' });
   }
 
-  // Gestos pedidos desde la app (celebrar al terminar un Moment, etc.).
-  useEffect(() => { if (event) play(event.kind); }, [event]);
+  // Gestos pedidos desde la app (celebrar al terminar un Moment, enviar un mensaje, escribir).
+  useEffect(() => {
+    if (!event) return;
+    play(event.kind);
+    if (event.kind === 'type' || event.kind === 'sent') { lastActive.current = Date.now(); setIdle(false); }
+    if (event.kind === 'celebrate') { setCelebrating(true); const t = setTimeout(() => setCelebrating(false), 2600); return () => clearTimeout(t); }
+  }, [event]);
+
+  // La voz de SOI suena («Escuchar», notas de voz): Alma habla con ella.
+  useEffect(() => onVoiceActivity(setVoice), []);
+  const speaking = voice || talking;
+  // Habla con ritmo de voz: sílabas (~5 por segundo) con pausas entre frases, no un rebote de metrónomo.
+  useEffect(() => {
+    const el = voiceRef.current;
+    if (!voice || !el || reduce.current) return;
+    let raf = 0; const t0 = performance.now();
+    const tick = (now: number) => {
+      const t = (now - t0) / 1000;
+      const phrase = Math.sin(t * 1.9) + Math.sin(t * 0.83 + 1.3) > -0.9 ? 1 : 0.15; // a ratos, una pausa
+      const syl = Math.max(0, Math.sin(t * 2 * Math.PI * 4.6) * 0.7 + Math.sin(t * 2 * Math.PI * 7.3 + 0.6) * 0.3);
+      const a = syl * phrase;
+      el.style.transform = `translateY(${(-a * 4).toFixed(2)}px) scale(${(1 + a * 0.045).toFixed(3)}, ${(1 - a * 0.02).toFixed(3)}) rotate(${(Math.sin(t * 1.3) * 2).toFixed(2)}deg)`;
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => { cancelAnimationFrame(raf); el.style.transform = ''; };
+  }, [voice]);
+
+  // Sin tocar nada un rato: se hace pequeña para no estorbar.
+  useEffect(() => {
+    const t = setInterval(() => setIdle(Date.now() - lastActive.current > 45_000), 5000);
+    return () => clearInterval(t);
+  }, []);
+  useEffect(() => { if (mood === 'emocionada') { setCelebrating(true); const t = setTimeout(() => setCelebrating(false), 2600); return () => clearTimeout(t); } }, [mood]);
   // Cada emoción entra con su gesto.
   const firstMood = useRef(true);
   useEffect(() => { if (firstMood.current) { firstMood.current = false; return; } play(MOOD_ENTRY[mood]); }, [mood]);
@@ -90,7 +133,10 @@ export function AlmaCompanion() {
     if (hidden) return;
     let lastGlance = 0, lastLean = 0;
     const tops = new WeakMap<EventTarget, number>();
+    let scrollEnd: ReturnType<typeof setTimeout> | undefined;
+    const active = () => { lastActive.current = Date.now(); setIdle(false); };
     const onDown = (e: PointerEvent) => {
+      active();
       if (fabRef.current?.contains(e.target as Node)) return;
       const now = Date.now(); if (now - lastGlance < 1400) return; lastGlance = now;
       const r = fabRef.current?.getBoundingClientRect(); if (!r) return;
@@ -100,12 +146,14 @@ export function AlmaCompanion() {
       const t = e.target === document ? document.scrollingElement : (e.target as Element | null);
       if (!t) return;
       const top = t.scrollTop, prev = tops.get(t) ?? top; tops.set(t, top);
+      active(); setScrolling(true); clearTimeout(scrollEnd); scrollEnd = setTimeout(() => setScrolling(false), 900);
       const now = Date.now(); if (now - lastLean < 700 || Math.abs(top - prev) < 4) return; lastLean = now;
       play(top > prev ? 'lean-down' : 'lean-up');
     };
     document.addEventListener('pointerdown', onDown, { passive: true });
     document.addEventListener('scroll', onScroll, { passive: true, capture: true });
-    return () => { document.removeEventListener('pointerdown', onDown); document.removeEventListener('scroll', onScroll, { capture: true }); };
+    document.addEventListener('keydown', active, { passive: true });
+    return () => { clearTimeout(scrollEnd); document.removeEventListener('pointerdown', onDown); document.removeEventListener('scroll', onScroll, { capture: true }); document.removeEventListener('keydown', active); };
   }, [hidden]);
 
   // Lo que diga se va solo.
@@ -157,6 +205,7 @@ export function AlmaCompanion() {
   if (hidden) return null;
   const note = unread > 0 && !inChat ? 'Te escribí algo 💬' : bubble;
   const lift = inChat ? 84 : 0; // en el chat, arriba del cuadro de escribir
+  const scale = almaScale({ speaking, thinking, listening, celebrating, scrolling, idle, notice: Boolean(note) });
 
   return (
     <div
@@ -164,7 +213,7 @@ export function AlmaCompanion() {
       style={{ bottom: `calc(${pos.y + lift}px + env(safe-area-inset-bottom))` }}
     >
       {note && (
-        <p role="status" className={cn('alma-note pointer-events-auto absolute bottom-full mb-1 w-max max-w-[220px] rounded-[16px] bg-white px-3 py-2 text-[13px] leading-snug text-soi-ink shadow-raised', pos.side === 'left' ? 'left-1' : 'right-1')}>
+        <p role="status" style={{ marginBottom: 4 + size * (scale - 1) }} className={cn('alma-note pointer-events-auto absolute bottom-full w-max max-w-[220px] rounded-[16px] bg-white px-3 py-2 text-[13px] leading-snug text-soi-ink shadow-raised', pos.side === 'left' ? 'left-1' : 'right-1')}>
           {note}
         </p>
       )}
@@ -182,10 +231,15 @@ export function AlmaCompanion() {
       >
         {/* Sombra en el piso: la sensación de que flota. */}
         <span aria-hidden="true" className="alma-shadow absolute -bottom-1 left-1/2 h-2.5 w-3/5 -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,rgb(110_70_160/0.28),transparent)]" />
-        <span ref={reactRef} className="block h-full w-full" style={{ transformOrigin: '50% 100%' }}>
-          <span className={cn('alma-listen block h-full w-full', listening && 'is-listening', pos.side === 'right' && 'from-right')}>
-            <span className={cn('block h-full w-full', `alma-m-${shown}`)}>
-              <Alma mood={shown} size={size} talking={talking} priority />
+        {/* Tamaño dinámico: crece desde su esquina (solo transform, con un rebote suave). */}
+        <span className="alma-size block h-full w-full" style={{ transform: `scale(${scale})`, transformOrigin: pos.side === 'left' ? '0% 100%' : '100% 100%' }}>
+          <span ref={reactRef} className="block h-full w-full" style={{ transformOrigin: '50% 100%' }}>
+            <span className={cn('alma-listen block h-full w-full', listening && 'is-listening', pos.side === 'right' && 'from-right')}>
+              <span className={cn('block h-full w-full', `alma-m-${shown}`)}>
+                <span ref={voiceRef} className="block h-full w-full" style={{ transformOrigin: '50% 100%' }}>
+                  <Alma mood={shown} size={size} talking={talking && !voice} priority />
+                </span>
+              </span>
             </span>
           </span>
         </span>

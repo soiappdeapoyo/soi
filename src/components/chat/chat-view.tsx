@@ -12,7 +12,7 @@ import { buttonClass } from '@/components/ui/button';
 import { MessageBubble } from './message-bubble';
 import { Thinking } from './thinking';
 import { almaMood } from '@/lib/alma';
-import { almaSet } from '@/lib/alma-store';
+import { almaReact, almaSet } from '@/lib/alma-store';
 import { TOOL_STATUS } from '@/lib/thinking-phrases';
 import { track } from '@/components/providers/analytics';
 import { detectCrisis } from '@/lib/ai/crisis';
@@ -200,6 +200,7 @@ export function ChatView({ conversationId: initialId, initialMessages = [], agen
     track('chat_message_sent', { agent: agent ?? 'auto' });
     firstMessage(dictated.current ? 'voice' : 'typed');
     sendMessage({ text: input.trim() });
+    almaReact('sent');
     setInput('');
     // En el teléfono se sale del modo escritura (se cierra el teclado) para ver la respuesta.
     if (window.matchMedia('(pointer: coarse)').matches) inputRef.current?.blur();
@@ -218,7 +219,14 @@ export function ChatView({ conversationId: initialId, initialMessages = [], agen
   const lastAssistant = [...messages].reverse().find((m) => m.role === 'assistant');
   const speaking = status === 'streaming' && assistantText && !pendingToolPart;
   useEffect(() => { almaSet({ thinking: waiting, talking: Boolean(speaking) }); }, [waiting, speaking]);
-  useEffect(() => { almaSet({ listening: input.trim().length > 0 }); }, [input]);
+  // Mientras escribes, asiente (con freno: no en cada tecla).
+  const typed = useRef({ len: 0, at: 0 });
+  useEffect(() => {
+    almaSet({ listening: input.trim().length > 0 });
+    const now = Date.now();
+    if (input.length > typed.current.len && now - typed.current.at > 450) { almaReact('type'); typed.current.at = now; }
+    typed.current.len = input.length;
+  }, [input]);
   useEffect(() => {
     if (status !== 'ready' && status !== 'error') return;
     if (!lastAssistant) return;

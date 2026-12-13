@@ -2,7 +2,7 @@
 
 import { DEFAULT_GUIDE_VOICE, guideVoice, type VoiceStyle } from '@/config/voices';
 import { cueIdFor, cueUrl } from '@/config/voice-cues';
-import { getPlayer, isUnlocked, unlockAudio } from './player';
+import { getPlayer, isUnlocked, setVoiceActive, unlockAudio } from './player';
 
 export { unlockAudio };
 
@@ -207,6 +207,7 @@ async function browserSpeak(text: string, mine: number, rate: number) {
     u.lang = voice?.lang ?? 'es-MX';
     if (voice) u.voice = voice;
     u.rate = rate;
-    await new Promise<void>((resolve) => { u.onend = () => resolve(); u.onerror = () => resolve(); window.speechSynthesis.speak(u); });
+    u.onstart = () => setVoiceActive(true);
+    await new Promise<void>((resolve) => { u.onend = () => { setVoiceActive(false); resolve(); }; u.onerror = () => { setVoiceActive(false); resolve(); }; window.speechSynthesis.speak(u); });
   }
 }

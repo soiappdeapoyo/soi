@@ -47,7 +47,7 @@ export function almaMood({ userText, tools = [], opener }: AlmaInput): AlmaMood 
 
 /* ---------- Alma flotante ---------- */
 
-export type AlmaEvent = 'hop' | 'celebrate' | 'giggle' | 'glance-left' | 'glance-right' | 'lean-up' | 'lean-down' | 'mood';
+export type AlmaEvent = 'hop' | 'celebrate' | 'giggle' | 'glance-left' | 'glance-right' | 'lean-up' | 'lean-down' | 'mood' | 'type' | 'sent';
 
 /** Gesto con el que Alma entra a cada emoción (el movimiento en bucle vive en CSS: `.alma-m-<emoción>`). */
 export const MOOD_ENTRY: Record<AlmaMood, AlmaEvent> = {
@@ -81,4 +81,24 @@ export function snapAlma(centerX: number, centerY: number, size: number, vw: num
   const side = centerX < vw / 2 ? 'left' : 'right';
   const y = Math.round(vh - centerY - size / 2);
   return { side, y: Math.max(minY, Math.min(y, vh - size - 72)) };
+}
+
+export type AlmaScaleInput = {
+  speaking: boolean; thinking: boolean; listening: boolean;
+  celebrating: boolean; scrolling: boolean; idle: boolean; notice: boolean;
+};
+
+/**
+ * Tamaño dinámico (multiplica el tamaño base): crece cuando habla o celebra, un poco cuando piensa,
+ * te escucha o tiene algo que decirte; se encoge mientras haces scroll o si llevas rato sin tocar nada
+ * (para no estorbar). Lo más importante manda.
+ */
+export function almaScale(s: AlmaScaleInput): number {
+  if (s.celebrating) return 1.35;
+  if (s.speaking) return 1.22;
+  if (s.scrolling) return 0.84;
+  if (s.thinking || s.notice) return 1.1;
+  if (s.listening) return 1.08;
+  if (s.idle) return 0.82;
+  return 1;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { almaHiddenOn, almaMood, snapAlma } from '@/lib/alma';
+import { almaHiddenOn, almaMood, almaScale, snapAlma } from '@/lib/alma';
 
 describe('almaMood', () => {
   it('saluda feliz al abrir el chat', () => {
@@ -52,5 +52,21 @@ describe('Alma flotante', () => {
     expect(snapAlma(300, 790, 76, 375, 800).side).toBe('right');
     expect(snapAlma(300, 790, 76, 375, 800).y).toBe(88);
     expect(snapAlma(300, 5, 76, 375, 800).y).toBe(800 - 76 - 72);
+  });
+});
+
+describe('almaScale', () => {
+  const base = { speaking: false, thinking: false, listening: false, celebrating: false, scrolling: false, idle: false, notice: false };
+  it('crece al hablar y más al celebrar', () => {
+    expect(almaScale({ ...base, speaking: true })).toBeGreaterThan(1);
+    expect(almaScale({ ...base, speaking: true, celebrating: true })).toBe(1.35);
+  });
+  it('se encoge con el scroll o sin actividad', () => {
+    expect(almaScale({ ...base, scrolling: true })).toBeLessThan(1);
+    expect(almaScale({ ...base, idle: true })).toBeLessThan(1);
+    expect(almaScale(base)).toBe(1);
+  });
+  it('si habla, el scroll no la encoge', () => {
+    expect(almaScale({ ...base, speaking: true, scrolling: true })).toBe(1.22);
   });
 });
