@@ -1,7 +1,9 @@
 'use client';
 
 import { useSyncExternalStore } from 'react';
-import { ALMA_PREF_KEY, almaSrc, type AlmaMood } from '@/config/alma';
+import { ALMA_PREF_KEY, type AlmaMood } from '@/config/alma';
+import type { AlmaEvent } from '@/lib/alma';
+import { AlmaRig } from './alma-rig';
 import { cn } from '@/lib/utils';
 
 /* ---------- Preferencia «Mostrar a Alma» (local, por dispositivo) ---------- */
@@ -25,11 +27,19 @@ export function setAlmaVisible(on: boolean) {
 
 type Props = {
   mood: AlmaMood | 'hero';
-  /** Alto en px. */
+  /** Alto en px (la caja es cuadrada). */
   size: number;
-  /** Mientras SOI escribe o habla: un rebote suave. */
+  /** SOI escribe su respuesta: mueve la boca, más suave que con voz. */
   talking?: boolean;
-  /** Flota en su lugar (presencia). */
+  /** Suena su voz: habla con ritmo de sílabas. */
+  speaking?: boolean;
+  listening?: boolean;
+  thinking?: boolean;
+  /** Hacia dónde está lo que escribes (+1 a su derecha, −1 a su izquierda). */
+  listenSide?: number;
+  /** Un gesto (saltar, celebrar, reír, saludar…); `at` distinto = otra vez. */
+  event?: { kind: AlmaEvent; at: number } | null;
+  /** Antes flotaba con CSS; ahora el movimiento es suyo. Se acepta por compatibilidad. */
   float?: boolean;
   priority?: boolean;
   className?: string;
@@ -38,31 +48,17 @@ type Props = {
 };
 
 /**
- * Alma, la cara de SOI (imágenes de `public/alma/`). Decorativa: el texto de SOI ya dice lo que siente,
- * así que el lector de pantalla no la anuncia. Con «reducir movimiento» no flota ni rebota.
+ * Alma viva: un muñeco articulado (cabeza, brazos, pies, cola, orejas, ojos que parpadean y miran, cejas
+ * y boca que habla) animado en tiempo real. Decorativa: el texto de SOI ya dice lo que siente, así que el
+ * lector de pantalla no la anuncia. Con «reducir movimiento» queda quieta con la expresión de su emoción.
  */
-export function Alma({ mood, size, talking, float, priority, className, fallback = null }: Props) {
+export function Alma({ mood, size, talking, speaking, listening, thinking, listenSide, event, priority, className, fallback = null }: Props) {
   const visible = useAlmaVisible();
   if (!visible) return <>{fallback}</>;
   return (
-    <span
-      className={cn('alma inline-flex shrink-0 items-end justify-center', float && 'alma-float', talking && 'alma-talk', className)}
-      style={{ height: size, width: size }}
-      data-mood={mood}
-    >
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
-        key={mood}
-        src={almaSrc(mood)}
-        alt=""
-        aria-hidden="true"
-        data-bare
-        draggable={false}
-        decoding="async"
-        loading={priority ? 'eager' : 'lazy'}
-        fetchPriority={priority ? 'high' : 'auto'}
-        className="alma-img h-full w-full select-none object-contain"
-      />
+    <span className={cn('alma inline-flex shrink-0 items-end justify-center', className)} style={{ height: size, width: size }} data-mood={mood}>
+      <AlmaRig mood={mood === 'hero' ? 'feliz' : mood} talking={talking} speaking={speaking} listening={listening} thinking={thinking}
+        listenSide={listenSide} event={event} priority={priority} />
     </span>
   );
 }

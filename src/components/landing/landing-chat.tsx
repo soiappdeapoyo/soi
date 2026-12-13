@@ -33,6 +33,9 @@ export function LandingChat() {
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [mood, setMood] = useState<AlmaMood>('feliz');
+  const [replyAt, setReplyAt] = useState(0);
+  const [typedAt, setTypedAt] = useState(0);
+  const lastTyped = useRef(0);
   const [error, setError] = useState<{ text: string; retry: boolean } | null>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -74,6 +77,7 @@ export function LandingChat() {
       }
       // Alma siente lo que la IA decidió al responder (se ve en su cara).
       setMood(data.mood && data.mood in ALMA_MOODS ? data.mood as AlmaMood : data.moment ? 'motivada' : 'feliz');
+      setReplyAt(Date.now());
       const next = [...history, { role: 'assistant' as const, text: data.reply }];
       setMessages(next);
       setMoment(data.moment ?? null);
@@ -117,7 +121,7 @@ export function LandingChat() {
 
   return (
     <div>
-      <LandingAlma mood={mood} thinking={busy} listening={!busy && input.trim().length > 0} speech={speech} />
+      <LandingAlma mood={mood} thinking={busy} listening={!busy && input.trim().length > 0} speech={speech} replyAt={replyAt} typedAt={typedAt} />
       <div className="overflow-hidden rounded-[28px] bg-white text-soi-ink shadow-raised">
         {started && (
           <ul ref={listRef} aria-live="polite" aria-label="Conversación con Alma" className="flex max-h-[min(60vh,30rem)] flex-col gap-3 overflow-y-auto p-4 sm:p-5">
@@ -182,7 +186,7 @@ export function LandingChat() {
           <form onSubmit={(e) => { e.preventDefault(); submit(input); }} className={started ? 'border-t border-black/5 p-3 sm:p-4' : 'p-3 sm:p-4'}>
             <label htmlFor="landing-chat-input" className="sr-only">Cuéntale a Alma qué te pasa</label>
             <textarea id="landing-chat-input" ref={inputRef} rows={started ? 1 : 3} value={input} maxLength={LANDING_MAX_CHARS} disabled={!canWrite}
-              onChange={(e) => setInput(e.target.value)}
+              onChange={(e) => { const v = e.target.value; if (v.length > input.length && Date.now() - lastTyped.current > 450) { lastTyped.current = Date.now(); setTypedAt(lastTyped.current); } setInput(v); }}
               onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(input); } }}
               placeholder={mine ? 'Cuéntale a Alma cómo te sientes o qué quieres lograr…' : 'Cuéntame qué te pasa hoy o qué quieres lograr…'}
               className="block max-h-40 w-full resize-none bg-transparent px-2 py-1.5 text-base leading-relaxed outline-none [field-sizing:content] placeholder:text-soi-muted disabled:opacity-60" />

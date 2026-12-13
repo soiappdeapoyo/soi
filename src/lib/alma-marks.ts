@@ -12,7 +12,7 @@ export type AlmaParsed = { clean: string; marks: AlmaMark[]; note: string | null
 /** Gestos que la IA puede pedir (en español, como piensa ella) → gestos del cuerpo de Alma. */
 export const ALMA_GESTURES: Record<string, AlmaEvent> = {
   saltar: 'hop', celebrar: 'celebrate', reir: 'giggle', 'reír': 'giggle', asentir: 'type',
-  acercarse: 'closer', respirar: 'breathe', ladear: 'glance-right',
+  acercarse: 'closer', respirar: 'breathe', ladear: 'glance-right', saludar: 'wave',
 };
 
 const MARK = /\[\[\s*alma\s*:\s*([a-záéíóúñ]+)\s*(?:\|\s*([a-záéíóúñ]+)\s*)?\]\]/gi;

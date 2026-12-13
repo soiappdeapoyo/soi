@@ -1,45 +1,40 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useState } from 'react';
 import { Alma } from '@/components/alma/alma';
-import { GESTURES } from '@/components/alma/gestures';
-import { MOOD_ENTRY } from '@/lib/alma';
+import { MOOD_ENTRY, type AlmaEvent } from '@/lib/alma';
 import type { AlmaMood } from '@/config/alma';
-import { cn } from '@/lib/utils';
 
 /**
  * Alma se presenta en la landing, junto al chat: quien llega ve a la IA que le va a hablar.
- * Su cara la decide la IA en cada respuesta (`mood` del servidor); piensa mientras responde y se inclina
- * a escuchar mientras escribes. Sin movimiento con «reducir movimiento».
+ * Saluda con la mano al llegar; su cara la decide la IA en cada respuesta (`mood` del servidor); piensa
+ * mientras responde, te mira y se inclina a escuchar mientras escribes y mueve la boca al responder.
  */
-export function LandingAlma({ mood, thinking, listening, speech }: {
+export function LandingAlma({ mood, thinking, listening, speech, replyAt, typedAt }: {
   mood: AlmaMood; thinking: boolean; listening: boolean; speech: string | null;
+  /** Cuándo llegó la última respuesta (mueve la boca un momento, como si la dijera). */
+  replyAt?: number;
+  /** Cuándo escribiste la última letra (asiente). */
+  typedAt?: number;
 }) {
-  const shown: AlmaMood = thinking ? 'pensativa' : mood;
-  const ref = useRef<HTMLSpanElement>(null);
-  const first = useRef(true);
-
-  // Cada emoción nueva entra con su gesto (la primera vez, al llegar a la página, un saludo).
+  const [event, setEvent] = useState<{ kind: AlmaEvent; at: number } | null>(null);
+  const [talking, setTalking] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setEvent({ kind: 'wave', at: Date.now() }), 600); return () => clearTimeout(t); }, []);
+  useEffect(() => { setEvent((e) => (e ? { kind: MOOD_ENTRY[mood], at: Date.now() } : e)); }, [mood]);
   useEffect(() => {
-    const el = ref.current;
-    if (!el || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const g = GESTURES[first.current ? 'hop' : MOOD_ENTRY[shown]];
-    first.current = false;
-    el.getAnimations().forEach((a) => a.cancel());
-    el.animate(g.frames, { duration: g.ms, easing: 'cubic-bezier(0.23, 1, 0.32, 1)', delay: 250 });
-  }, [shown]);
+    if (!replyAt) return;
+    setTalking(true);
+    const t = setTimeout(() => setTalking(false), 2200);
+    return () => clearTimeout(t);
+  }, [replyAt]);
+  useEffect(() => { if (typedAt) setEvent({ kind: 'type', at: typedAt }); }, [typedAt]);
 
   return (
     <div className="mb-3 flex items-end gap-2 sm:mb-4 sm:gap-3">
-      <span ref={ref} className="block shrink-0" style={{ transformOrigin: '50% 100%' }}>
-        <span className={cn('alma-listen block', listening && 'is-listening')}>
-          <span className={cn('block', `alma-m-${shown}`)}>
-            <Alma mood={shown} size={92} priority className="sm:!h-[108px] sm:!w-[108px]" />
-          </span>
-        </span>
-      </span>
+      <Alma mood={mood} size={104} talking={talking} thinking={thinking} listening={listening} listenSide={1} event={event} priority
+        className="sm:!h-[124px] sm:!w-[124px]" />
       {speech && (
-        <p key={speech} className="alma-note relative mb-6 max-w-[16rem] rounded-[18px] rounded-bl-md bg-white px-3.5 py-2.5 text-left text-[14px] leading-snug text-soi-ink shadow-raised sm:max-w-sm sm:text-[15px]">
+        <p key={speech} className="alma-note relative mb-7 max-w-[15rem] rounded-[18px] rounded-bl-md bg-white px-3.5 py-2.5 text-left text-[14px] leading-snug text-soi-ink shadow-raised sm:max-w-sm sm:text-[15px]">
           {speech}
         </p>
       )}

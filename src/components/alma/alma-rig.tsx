@@ -1,0 +1,208 @@
+'use client';
+
+import { useEffect, useId, useRef, useState } from 'react';
+import type { AlmaMood } from '@/config/alma';
+import { RIG_BOXES, RIG_BROWS, RIG_CHEEKS, RIG_EYES, RIG_HEART, RIG_MOUTH, RIG_PIVOTS, RIG_W, type RigLayer } from '@/config/alma-rig';
+import type { AlmaEvent } from '@/lib/alma';
+import {
+  GESTURE_MS, NEUTRAL, blinkAmount, browPath, frame, lidPaths, lowLidPath, mouthShape, nextBlink, type Pose,
+} from '@/lib/alma-rig';
+
+type Props = {
+  mood: AlmaMood; talking?: boolean; speaking?: boolean; listening?: boolean; thinking?: boolean;
+  listenSide?: number; event?: { kind: AlmaEvent; at: number } | null; priority?: boolean;
+};
+
+/** Qué tan rápido sigue cada parte a su objetivo (más alto = más rápido). */
+const FAST = new Set<keyof Pose>(['openL', 'openR', 'mouthOpen', 'mouthW', 'arch']);
+const MID = new Set<keyof Pose>(['y', 'rot', 'sx', 'sy', 'gazeX', 'gazeY', 'armL', 'footL', 'footR']);
+const KEYS = Object.keys(NEUTRAL) as (keyof Pose)[];
+const PAD = (640 - RIG_W) / 2; // la caja es cuadrada: Alma queda centrada
+
+const img = (k: RigLayer) => `/alma/rig/${k}.webp`;
+const LAYERS: RigLayer[] = ['tail', 'body', 'footL', 'footR', 'armR', 'head', 'eyeL', 'eyeR', 'earL', 'earR', 'armL', 'sparkle'];
+const rot = (a: number, [x, y]: readonly [number, number] | readonly number[]) => `rotate(${a.toFixed(2)} ${x} ${y})`;
+
+/**
+ * El muñeco: cada capa en su grupo con su pivote; un solo requestAnimationFrame escribe los transforms
+ * (y los trazos de párpados, cejas y boca) directamente en el SVG, sin renders de React por cuadro.
+ * Se detiene si no se ve (pestaña oculta o fuera de pantalla).
+ */
+export function AlmaRig({ mood, talking, speaking, listening, thinking, listenSide, event, priority }: Props) {
+  const uid = useId().replace(/:/g, '');
+  const svg = useRef<SVGSVGElement>(null);
+  const g = useRef<Record<string, SVGElement | null>>({});
+  const set = (k: string) => (el: SVGElement | null) => { g.current[k] = el; };
+  const [loaded, setLoaded] = useState(false);
+  const props = useRef({ mood, talking, speaking, listening, thinking, listenSide });
+  props.current = { mood, talking, speaking, listening, thinking, listenSide };
+  const gest = useRef<{ kind: AlmaEvent; start: number } | null>(null);
+  const poke = useRef<() => void>(() => {});
+
+  // Aparece cuando todas sus partes están listas (nunca a pedazos).
+  useEffect(() => {
+    let alive = true;
+    void Promise.all(LAYERS.map((k) => new Promise<void>((done) => {
+      const i = new Image(); if (priority) i.fetchPriority = 'high';
+      i.onload = i.onerror = () => done(); i.src = img(k);
+    }))).then(() => { if (alive) setLoaded(true); });
+    return () => { alive = false; };
+  }, [priority]);
+
+  // Un gesto nuevo empieza ahora.
+  useEffect(() => {
+    if (!event) return;
+    gest.current = { kind: event.kind, start: performance.now() };
+    poke.current();
+  }, [event]);
+  useEffect(() => { poke.current(); }, [mood, talking, speaking, listening, thinking]);
+
+  useEffect(() => {
+    const el = svg.current; if (!el) return;
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const cur: Pose = { ...NEUTRAL };
+    let raf = 0, last = performance.now(), running = false, onScreen = true;
+    const t0 = performance.now() - Math.random() * 20_000; // cada Alma con su propio tiempo
+    let blink = nextBlink(performance.now());
+    let look: { x: number; y: number; at: number } | null = null;
+
+    const onMove = (e: PointerEvent) => {
+      const r = el.getBoundingClientRect();
+      const cx = r.left + r.width / 2, cy = r.top + r.height * 0.38;
+      const dx = (e.clientX - cx) / 260, dy = (e.clientY - cy) / 260;
+      look = { x: Math.max(-1, Math.min(1, dx)), y: Math.max(-1, Math.min(1, dy)), at: performance.now() };
+    };
+    window.addEventListener('pointermove', onMove, { passive: true });
+    window.addEventListener('pointerdown', onMove, { passive: true });
+
+    const apply = (p: Pose) => {
+      const G = g.current;
+      const [rx, ry] = RIG_PIVOTS.root;
+      G.root?.setAttribute('transform', `translate(0 ${p.y.toFixed(2)}) translate(${rx} ${ry}) rotate(${p.rot.toFixed(2)}) scale(${p.sx.toFixed(4)} ${p.sy.toFixed(4)}) translate(${-rx} ${-ry})`);
+      G.head?.setAttribute('transform', `translate(${p.headX.toFixed(2)} ${p.headY.toFixed(2)}) ${rot(p.headRot, RIG_PIVOTS.head)}`);
+      // El brazo viene hacia ti (escorzo): más de ~40° taparía la cara.
+      G.armL?.setAttribute('transform', rot(Math.max(-22, Math.min(40, p.armL)), RIG_PIVOTS.armL));
+      G.armR?.setAttribute('transform', rot(Math.max(-5, p.armR), RIG_PIVOTS.armR));
+      G.footL?.setAttribute('transform', rot(p.footL, RIG_PIVOTS.footL));
+      G.footR?.setAttribute('transform', rot(p.footR, RIG_PIVOTS.footR));
+      G.tail?.setAttribute('transform', rot(p.tail, RIG_PIVOTS.tail));
+      G.earL?.setAttribute('transform', rot(p.earL, RIG_PIVOTS.earL));
+      G.earR?.setAttribute('transform', rot(p.earR, RIG_PIVOTS.earR));
+      const gaze = `translate(${(p.gazeX * 7).toFixed(2)} ${(p.gazeY * 5).toFixed(2)})`;
+      G.gazeL?.setAttribute('transform', gaze); G.gazeR?.setAttribute('transform', gaze);
+      for (const side of ['L', 'R'] as const) {
+        const e = RIG_EYES[side];
+        const lid = lidPaths(e.rim, side === 'L' ? p.openL : p.openR, p.arch);
+        G[`lid${side}`]?.setAttribute('d', lid.lid);
+        G[`lash${side}`]?.setAttribute('d', lid.lash);
+        G[`low${side}`]?.setAttribute('d', lowLidPath(e.rim, p.low));
+      }
+      G.browL?.setAttribute('d', browPath(RIG_BROWS.L, p.browL, p.browIn));
+      G.browR?.setAttribute('d', browPath(RIG_BROWS.R, p.browR, p.browIn));
+      const m = mouthShape(p.mouthOpen, p.mouthSmile, p.mouthW, RIG_MOUTH.w);
+      G.mouthLine?.setAttribute('d', m.line);
+      G.mouthFill?.setAttribute('d', m.fill);
+      G.mouthClip?.setAttribute('d', m.fill || 'M0 0');
+      if (G.tongue) { G.tongue.setAttribute('cx', (m.w * 0.12).toFixed(1)); G.tongue.setAttribute('cy', (m.cy0 + m.depth * 0.9).toFixed(1)); G.tongue.setAttribute('rx', (m.w * 0.6).toFixed(1)); G.tongue.setAttribute('ry', (m.depth * 0.42).toFixed(1)); }
+      if (G.teeth) { G.teeth.setAttribute('y', (m.cy0 - 3).toFixed(1)); G.teeth.setAttribute('height', (p.mouthOpen > 0.25 && p.mouthSmile > 0.2 ? 4.2 : 0).toFixed(1)); }
+      G.blush?.setAttribute('opacity', Math.max(0, Math.min(1, p.blush)).toFixed(3));
+      G.heart?.setAttribute('opacity', Math.max(0, Math.min(1, p.heart)).toFixed(3));
+      const sp = Math.max(0, Math.min(1, p.sparkle));
+      G.sparkle?.setAttribute('opacity', (0.35 + 0.65 * sp).toFixed(3));
+      G.sparkle?.setAttribute('transform', `translate(${RIG_PIVOTS.sparkle[0]} ${RIG_PIVOTS.sparkle[1]}) scale(${(0.9 + 0.2 * sp).toFixed(3)}) translate(${-RIG_PIVOTS.sparkle[0]} ${-RIG_PIVOTS.sparkle[1]})`);
+    };
+
+    const step = (now: number) => {
+      const dt = Math.min(0.05, (now - last) / 1000); last = now;
+      const P = props.current;
+      if (now >= blink.at + 400) blink = nextBlink(now);
+      let gk: AlmaEvent | null = null, gp: number | undefined;
+      if (gest.current) { gp = (now - gest.current.start) / GESTURE_MS[gest.current.kind]; gk = gest.current.kind; if (gp >= 1) gest.current = null; }
+      const lookNow = look && now - look.at < 2500 ? look : null;
+      const target = frame({
+        t: (now - t0) / 1000, mood: P.mood, speaking: P.speaking, talking: P.talking, listening: P.listening, thinking: P.thinking,
+        listenSide: P.listenSide, gestureKind: gk, gestureP: gp, look: lookNow, blink: still ? 0 : blinkAmount(now - blink.at, blink.double), still,
+      });
+      for (const k of KEYS) {
+        const kk = FAST.has(k) ? 32 : MID.has(k) ? 16 : 9;
+        cur[k] += (target[k] - cur[k]) * (still ? 1 : 1 - Math.exp(-dt * kk));
+      }
+      apply(cur);
+      if (still) { running = false; return; }
+      raf = requestAnimationFrame(step);
+    };
+    const start = () => { if (running || !onScreen || document.hidden) return; running = true; last = performance.now(); raf = requestAnimationFrame(step); };
+    const stop = () => { running = false; cancelAnimationFrame(raf); };
+    poke.current = () => { if (still) { running = false; start(); } };
+    const io = new IntersectionObserver(([en]) => { onScreen = Boolean(en?.isIntersecting); if (onScreen) start(); else stop(); });
+    io.observe(el);
+    const vis = () => (document.hidden ? stop() : start());
+    document.addEventListener('visibilitychange', vis);
+    start();
+    return () => { stop(); io.disconnect(); document.removeEventListener('visibilitychange', vis); window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerdown', onMove); poke.current = () => {}; };
+  }, []);
+
+  const im = (k: RigLayer) => {
+    const [x, y, w, h] = RIG_BOXES[k];
+    return <image href={img(k)} x={x} y={y} width={w} height={h} preserveAspectRatio="none" />;
+  };
+  const eye = (side: 'L' | 'R') => {
+    const e = RIG_EYES[side];
+    const [ox, oy, orx, ory] = e.open, [cx, cy, rx, ry] = e.rim;
+    return (
+      <g>
+        <clipPath id={`${uid}o${side}`}><ellipse cx={ox} cy={oy} rx={orx} ry={ory} /></clipPath>
+        <clipPath id={`${uid}r${side}`}><ellipse cx={cx} cy={cy} rx={rx + 1} ry={ry + 1} /></clipPath>
+        <linearGradient id={`${uid}s${side}`} gradientUnits="userSpaceOnUse" x1="0" y1={cy - ry} x2="0" y2={cy + ry}>
+          <stop offset="0" stopColor={e.skinTop} /><stop offset="1" stopColor={e.skinBottom} />
+        </linearGradient>
+        <g clipPath={`url(#${uid}o${side})`}><g ref={set(`gaze${side}`)}>{im(side === 'L' ? 'eyeL' : 'eyeR')}</g></g>
+        <g clipPath={`url(#${uid}r${side})`}>
+          <path ref={set(`low${side}`)} fill={`url(#${uid}s${side})`} />
+          <path ref={set(`lid${side}`)} fill={`url(#${uid}s${side})`} />
+          <path ref={set(`lash${side}`)} fill="none" stroke="#2f1c19" strokeWidth="3.6" strokeLinecap="round" />
+        </g>
+      </g>
+    );
+  };
+
+  return (
+    <svg ref={svg} viewBox={`${-PAD} -20 640 660`} width="100%" height="100%" overflow="visible" aria-hidden="true" focusable="false"
+      className="select-none" style={{ opacity: loaded ? 1 : 0, transition: 'opacity 240ms var(--ease-out-strong, ease-out)' }}>
+      <defs>
+        <radialGradient id={`${uid}blush`}><stop offset="0" stopColor="#ff6f86" stopOpacity="0.55" /><stop offset="1" stopColor="#ff6f86" stopOpacity="0" /></radialGradient>
+        <radialGradient id={`${uid}heart`}><stop offset="0" stopColor="#c9a6ff" stopOpacity="0.95" /><stop offset="0.45" stopColor="#9b6bff" stopOpacity="0.45" /><stop offset="1" stopColor="#9b6bff" stopOpacity="0" /></radialGradient>
+        <clipPath id={`${uid}mouth`}><path ref={set('mouthClip')} /></clipPath>
+      </defs>
+      <g ref={set('root')}>
+        <g ref={set('tail')}>{im('tail')}</g>
+        {im('body')}
+        <ellipse ref={set('heart')} cx={RIG_HEART[0]} cy={RIG_HEART[1]} rx="38" ry="34" fill={`url(#${uid}heart)`} style={{ mixBlendMode: 'screen' }} />
+        <g ref={set('footL')}>{im('footL')}</g>
+        <g ref={set('footR')}>{im('footR')}</g>
+        <g ref={set('armR')}>{im('armR')}</g>
+        <g ref={set('head')}>
+          {im('head')}
+          <g ref={set('blush')} opacity="0">
+            {RIG_CHEEKS.map(([x, y, w, h], i) => <ellipse key={i} cx={x} cy={y} rx={w} ry={h} fill={`url(#${uid}blush)`} />)}
+          </g>
+          {eye('L')}{eye('R')}
+          <path ref={set('browL')} fill="none" stroke="#5b382a" strokeWidth="6.5" strokeLinecap="round" />
+          <path ref={set('browR')} fill="none" stroke="#5b382a" strokeWidth="6" strokeLinecap="round" />
+          <g transform={`translate(${RIG_MOUTH.cx} ${RIG_MOUTH.cy}) rotate(${RIG_MOUTH.rot})`}>
+            <path ref={set('mouthFill')} fill="#7c1f2c" stroke="#6a1a25" strokeWidth="1.2" strokeLinejoin="round" />
+            <g clipPath={`url(#${uid}mouth)`}>
+              <ellipse ref={set('tongue')} fill="#e5717f" />
+              <rect ref={set('teeth')} x="-30" width="60" height="0" fill="#fff4f0" />
+            </g>
+            <path ref={set('mouthLine')} fill="none" stroke="#7a2e33" strokeWidth="2.6" strokeLinecap="round" />
+          </g>
+          <g ref={set('earL')}>{im('earL')}</g>
+          <g ref={set('earR')}>{im('earR')}</g>
+        </g>
+        <g ref={set('armL')}>{im('armL')}</g>
+        <g ref={set('sparkle')}>{im('sparkle')}</g>
+      </g>
+    </svg>
+  );
+}

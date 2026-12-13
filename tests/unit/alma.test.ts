@@ -103,3 +103,38 @@ describe('lo que Alma percibe', () => {
     expect(almaPerceptionPrompt(null)).toBe('');
   });
 });
+
+import { ALMA_MOODS, type AlmaMood } from '@/config/alma';
+import { GESTURE_MS, blinkAmount, frame, lidPaths, mouthShape, syllable } from '@/lib/alma-rig';
+
+describe('Alma viva (movimiento cuadro por cuadro)', () => {
+  const moods = Object.keys(ALMA_MOODS) as AlmaMood[];
+  it('toda emoción, estado y gesto da una pose válida en cualquier instante', () => {
+    for (const mood of moods) for (const t of [0, 0.37, 2.9, 13.4]) for (const k of [null, ...Object.keys(GESTURE_MS)] as (keyof typeof GESTURE_MS | null)[]) {
+      const p = frame({ t, mood, speaking: t > 1, listening: t > 3, thinking: t > 10, gestureKind: k, gestureP: 0.4, look: { x: 0.5, y: -0.2 }, blink: 0.5 });
+      for (const v of Object.values(p)) expect(Number.isFinite(v)).toBe(true);
+      expect(p.gazeX).toBeGreaterThanOrEqual(-1); expect(p.gazeX).toBeLessThanOrEqual(1);
+    }
+  });
+  it('cada emoción tiene su cara: triste frunce y baja las cejas por dentro, agradecida cierra los ojos sonriendo', () => {
+    const triste = frame({ t: 0, mood: 'triste', still: true });
+    expect(triste.mouthSmile).toBeLessThan(0); expect(triste.browIn).toBeGreaterThan(0);
+    const agradecida = frame({ t: 0, mood: 'agradecida', still: true });
+    expect(agradecida.arch).toBe(1); expect(agradecida.openL).toBe(0);
+    expect(frame({ t: 0, mood: 'motivada', still: true }).browIn).toBeLessThan(0);
+  });
+  it('habla: la boca se abre y se cierra con sílabas', () => {
+    const opens = Array.from({ length: 40 }, (_, i) => frame({ t: i * 0.03, mood: 'feliz', speaking: true }).mouthOpen);
+    expect(Math.max(...opens)).toBeGreaterThan(0.45); expect(Math.min(...opens)).toBeLessThan(0.15);
+    expect(syllable(0)).toBeGreaterThanOrEqual(0);
+  });
+  it('parpadea rápido y a veces dos veces', () => {
+    expect(blinkAmount(60, false)).toBe(1); expect(blinkAmount(300, false)).toBe(0); expect(blinkAmount(290, true)).toBeGreaterThan(0);
+  });
+  it('párpados y boca: abiertos no dibujan nada de más; cerrados sí', () => {
+    expect(lidPaths([0, 0, 30, 30], 1, 0).lid).toBe('');
+    expect(lidPaths([0, 0, 30, 30], 0, 0).lash).not.toBe('');
+    expect(mouthShape(0, 0.5, 1, 18).line).not.toBe('');
+    expect(mouthShape(0.6, 0.5, 1, 18).fill).not.toBe('');
+  });
+});

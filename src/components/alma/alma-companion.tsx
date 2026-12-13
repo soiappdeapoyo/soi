@@ -6,7 +6,6 @@ import { Alma, useAlmaVisible } from './alma';
 import { almaNote, almaPerceive, useAlmaState } from '@/lib/alma-store';
 import { ALMA_LINES, MOOD_ENTRY, almaHiddenOn, almaScale, snapAlma, type AlmaEvent, type AlmaPos } from '@/lib/alma';
 import { onVoiceActivity } from '@/lib/voice/player';
-import { GESTURES } from './gestures';
 import { useUnread } from '@/lib/coach/unread-store';
 import { track } from '@/components/providers/analytics';
 import { cn } from '@/lib/utils';
@@ -36,8 +35,7 @@ export function AlmaCompanion() {
   const [size, setSize] = useState(76);
   const [bubble, setBubble] = useState<string | null>(null);
   const fabRef = useRef<HTMLButtonElement>(null);
-  const reactRef = useRef<HTMLSpanElement>(null);
-  const voiceRef = useRef<HTMLSpanElement>(null);
+  const [gesture, setGesture] = useState<{ kind: AlmaEvent; at: number } | null>(null);
   const [voice, setVoice] = useState(false);
   const [scrolling, setScrolling] = useState(false);
   const [idle, setIdle] = useState(false);
@@ -57,13 +55,8 @@ export function AlmaCompanion() {
     return () => mq.removeEventListener('change', fit);
   }, []);
 
-  function play(kind: AlmaEvent) {
-    const el = reactRef.current;
-    if (!el || reduce.current) return;
-    const g = GESTURES[kind];
-    el.getAnimations().forEach((a) => a.cancel());
-    el.animate(g.frames, { duration: g.ms, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' });
-  }
+  // Los gestos los hace su cuerpo (cabeza, brazos, pies…), no una imagen que se mueve.
+  const play = (kind: AlmaEvent) => setGesture({ kind, at: Date.now() + Math.random() });
 
   // Gestos pedidos desde la app (celebrar al terminar un Moment, enviar un mensaje, escribir).
   useEffect(() => {
@@ -76,23 +69,6 @@ export function AlmaCompanion() {
   // La voz de SOI suena («Escuchar», notas de voz): Alma habla con ella.
   useEffect(() => onVoiceActivity(setVoice), []);
   const speaking = voice || talking;
-  // Habla con ritmo de voz: sílabas (~5 por segundo) con pausas entre frases, no un rebote de metrónomo.
-  useEffect(() => {
-    const el = voiceRef.current;
-    if (!voice || !el || reduce.current) return;
-    let raf = 0; const t0 = performance.now();
-    const tick = (now: number) => {
-      const t = (now - t0) / 1000;
-      const phrase = Math.sin(t * 1.9) + Math.sin(t * 0.83 + 1.3) > -0.9 ? 1 : 0.15; // a ratos, una pausa
-      const syl = Math.max(0, Math.sin(t * 2 * Math.PI * 4.6) * 0.7 + Math.sin(t * 2 * Math.PI * 7.3 + 0.6) * 0.3);
-      const a = syl * phrase;
-      el.style.transform = `translateY(${(-a * 4).toFixed(2)}px) scale(${(1 + a * 0.045).toFixed(3)}, ${(1 - a * 0.02).toFixed(3)}) rotate(${(Math.sin(t * 1.3) * 2).toFixed(2)}deg)`;
-      raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => { cancelAnimationFrame(raf); el.style.transform = ''; };
-  }, [voice]);
-
   // Sin tocar nada un rato: se hace pequeña para no estorbar.
   useEffect(() => {
     const t = setInterval(() => setIdle(Date.now() - lastActive.current > 45_000), 5000);
@@ -214,15 +190,8 @@ export function AlmaCompanion() {
         <span aria-hidden="true" className="alma-shadow absolute -bottom-1 left-1/2 h-2.5 w-3/5 -translate-x-1/2 rounded-full bg-[radial-gradient(closest-side,rgb(110_70_160/0.28),transparent)]" />
         {/* Tamaño dinámico: crece desde su esquina (solo transform, con un rebote suave). */}
         <span className="alma-size block h-full w-full" style={{ transform: `scale(${scale})`, transformOrigin: pos.side === 'left' ? '0% 100%' : '100% 100%' }}>
-          <span ref={reactRef} className="block h-full w-full" style={{ transformOrigin: '50% 100%' }}>
-            <span className={cn('alma-listen block h-full w-full', listening && 'is-listening', pos.side === 'right' && 'from-right')}>
-              <span className={cn('block h-full w-full', `alma-m-${shown}`)}>
-                <span ref={voiceRef} className="block h-full w-full" style={{ transformOrigin: '50% 100%' }}>
-                  <Alma mood={shown} size={size} talking={talking && !voice} priority />
-                </span>
-              </span>
-            </span>
-          </span>
+          <Alma mood={mood} size={size} talking={talking && !voice} speaking={voice} listening={listening} thinking={thinking}
+            listenSide={pos.side === 'left' ? 1 : -1} event={gesture} priority />
         </span>
         {unread > 0 && !inChat && <span aria-hidden="true" className="absolute right-1 top-1 h-3 w-3 rounded-full bg-[#E5484D] ring-2 ring-white" />}
       </button>
