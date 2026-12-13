@@ -1,5 +1,6 @@
 'use client';
 
+import { Alma } from '@/components/alma/alma';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -530,10 +531,13 @@ export function MomentPlayer({ moment, blocks, locked, challenge, ttsAllowed, vo
           <img src={moment.cover} alt="" aria-hidden="true"
             className="pointer-events-none absolute inset-x-0 -top-2 -z-10 h-56 w-full rounded-[20px] object-cover opacity-30 [mask-image:linear-gradient(to_bottom,black,transparent)]" />
         )}
-        <div className="relative flex h-24 w-24 items-center justify-center">
-          <span aria-hidden="true" className="absolute inset-0 animate-celebrate rounded-full ring-2 ring-soi-accent" />
-          <span className="flex h-20 w-20 items-center justify-center rounded-full bg-soi-accent-soft text-soi-accent"><Check className="h-9 w-9" aria-hidden="true" /></span>
-        </div>
+        {/* Alma celebra contigo (si la ocultaste en Ajustes, el check de siempre). */}
+        <Alma mood="emocionada" size={150} float priority fallback={
+          <div className="relative flex h-24 w-24 items-center justify-center">
+            <span aria-hidden="true" className="absolute inset-0 animate-celebrate rounded-full ring-2 ring-soi-accent" />
+            <span className="flex h-20 w-20 items-center justify-center rounded-full bg-soi-accent-soft text-soi-accent"><Check className="h-9 w-9" aria-hidden="true" /></span>
+          </div>
+        } />
         {/* No "actividad completada": acabas de cambiar una parte de quién eres. */}
         <h2 className="text-balance text-2xl font-semibold">{gain?.identities.length ? 'Acabas de fortalecer quién eres' : challengeDone ? (challengeDone.finished ? 'Reto completado' : `Día ${challengeDone.day} completado`) : 'Una evidencia más de quién eres'}</h2>
         {challengeDone && !challengeDone.finished && challenge && <p className="nums text-sm text-soi-muted">{challengeDone.completed} de {challenge.total} días · mañana sigue el día {challengeDone.day + 1}</p>}

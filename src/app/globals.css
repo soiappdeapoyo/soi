@@ -222,3 +222,13 @@ img:not([data-bare]) { outline: 1px solid rgb(0 0 0 / 0.08); outline-offset: -1p
 @keyframes wa-dot { 0%, 60%, 100% { transform: translateY(0); opacity: 0.55; } 30% { transform: translateY(-3px); opacity: 1; } }
 .wa-dot { animation: wa-dot 1.2s var(--ease-in-out-strong) infinite; }
 @media (prefers-reduced-motion: reduce) { .wa-dot { animation: none; } }
+
+/* Alma (la cara de SOI): flota en su lugar y rebota suave mientras habla. Solo transform y opacity.
+   La imagen nueva entra con un fundido corto al cambiar de expresión (la `key` cambia). */
+@keyframes alma-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+@keyframes alma-talk { 0% { transform: translateY(0) scale(1); } 100% { transform: translateY(-2px) scale(1.025); } }
+@keyframes alma-in { from { opacity: 0; transform: scale(0.96); } to { opacity: 1; transform: scale(1); } }
+.alma-float { animation: alma-float 3.6s var(--ease-in-out-strong) infinite; }
+.alma-talk .alma-img { animation: alma-talk 360ms var(--ease-in-out-strong) infinite alternate; transform-origin: 50% 100%; }
+.alma-img { animation: alma-in var(--dur-base) var(--ease-out-strong) backwards; }
+@media (prefers-reduced-motion: reduce) { .alma-float, .alma-talk .alma-img, .alma-img { animation: none !important; } }

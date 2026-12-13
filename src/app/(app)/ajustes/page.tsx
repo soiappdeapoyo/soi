@@ -8,6 +8,7 @@ import { SettingsForm } from '@/components/settings/settings-form';
 import { TimezoneField } from '@/components/settings/timezone-field';
 import { ReturnSetup } from '@/components/pwa/return-setup';
 import { CoachMessagesToggle } from '@/components/settings/coach-messages-toggle';
+import { AlmaToggle } from '@/components/settings/alma-toggle';
 import { SubscriptionSection } from '@/components/settings/subscription-section';
 import { AccountData } from '@/components/settings/account-data';
 import { loadSubscription, subscriptionView } from '@/lib/billing/subscription';
@@ -44,6 +45,9 @@ export default async function AjustesPage() {
       </section>
       <section className="mb-6 rounded-[20px] bg-white p-5 shadow-soft">
         <CoachMessagesToggle enabled={profile?.coach_messages_enabled ?? true} />
+      </section>
+      <section className="mb-6 rounded-[20px] bg-white p-5 shadow-soft">
+        <AlmaToggle />
       </section>
       <SettingsForm
         ttsEnabled={profile?.tts_enabled ?? true}

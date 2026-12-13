@@ -10,6 +10,8 @@ import type { ActionCardResult } from './action-card-view';
 import type { MomentProposalResult } from './moment-proposal';
 import { VoiceNote } from './voice-note';
 import type { GuidedResult } from './guided-card';
+import { Alma, useAlmaVisible } from '@/components/alma/alma';
+import type { AlmaMood } from '@/config/alma';
 
 // Bajo demanda: al abrir el chat solo hace falta el saludo (texto simple). El Markdown y las tarjetas
 // (video, Moment, contenido guiado, propuestas) se cargan cuando aparecen. Mientras carga el Markdown, texto plano.
@@ -27,7 +29,9 @@ import type { OpenerProposal as OpenerProposalData } from '@/lib/opener';
 import { cn } from '@/lib/utils';
 
 type Reflect = (text: string, video: SoiVideo) => void;
-type Props = { message: UIMessage; voice?: boolean; autoPlay?: boolean; ttsAllowed: boolean; onSpeak: (t: string) => void; practice?: Practice | null; proposal?: OpenerProposalData | null; onReflected?: Reflect; onSend?: (text: string) => void; onDecline?: () => void };
+/** Alma junto al mensaje de SOI: con cara (el último o el saludo) o solo su espacio, para que el texto no salte. */
+export type AlmaSlot = { mood: AlmaMood; talking?: boolean; hero?: boolean } | null;
+type Props = { alma?: AlmaSlot; message: UIMessage; voice?: boolean; autoPlay?: boolean; ttsAllowed: boolean; onSpeak: (t: string) => void; practice?: Practice | null; proposal?: OpenerProposalData | null; onReflected?: Reflect; onSend?: (text: string) => void; onDecline?: () => void };
 
 function formatWhen(iso: string) {
   const d = new Date(iso);
@@ -102,13 +106,17 @@ function ToolResult({ part, onReflected, onSend }: { part: ToolPart; onReflected
  * Chat (DESIGN.md §4): el mensaje del usuario aparece al instante (sin animación de entrada);
  * el streaming del asistente no anima tokens: solo crece el texto.
  */
-export function MessageBubble({ message, voice, autoPlay, ttsAllowed, onSpeak, practice, proposal, onReflected, onSend, onDecline }: Props) {
+export function MessageBubble({ alma, message, voice, autoPlay, ttsAllowed, onSpeak, practice, proposal, onReflected, onSend, onDecline }: Props) {
   const mine = message.role === 'user';
   const text = messageText(message);
   const tools = message.parts.filter((p) => p.type.startsWith('tool-') && (p as ToolPart).state === 'output-available') as ToolPart[];
+  const almaOn = useAlmaVisible() && !mine;
   return (
-    <li className={cn('flex', mine ? 'justify-end' : 'justify-start')}>
-      <div className={cn(mine ? 'max-w-[85%] rounded-[14px] bg-soi-tray px-3.5 py-2' : 'w-full max-w-full py-1')}>
+    <li className={cn('flex', mine ? 'justify-end' : almaOn && alma?.hero ? 'flex-col items-start gap-1' : 'justify-start gap-2.5')}>
+      {almaOn && (alma?.hero
+        ? <Alma mood={alma.mood} size={120} float talking={alma.talking} priority className="-ml-2" />
+        : <span className="w-10 shrink-0 pt-0.5">{alma && <Alma mood={alma.mood} size={40} talking={alma.talking} float={!alma.talking} />}</span>)}
+      <div className={cn(mine ? 'max-w-[85%] rounded-[14px] bg-soi-tray px-3.5 py-2' : 'min-w-0 w-full max-w-full py-1')}>
         {mine ? (
           <p className="whitespace-pre-wrap">{text}</p>
         ) : text && voice ? (

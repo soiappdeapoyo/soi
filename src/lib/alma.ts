@@ -1,0 +1,46 @@
+import type { AlmaMood } from '@/config/alma';
+import { detectCrisis } from '@/lib/ai/crisis';
+
+export type AlmaInput = {
+  /** Lo último que escribió la persona. */
+  userText: string;
+  /** Herramientas que usó SOI en su respuesta (createMoment, saveEvidence…). */
+  tools?: string[];
+  /** El saludo de SOI al abrir el chat. */
+  opener?: boolean;
+};
+
+const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+
+const SAD = /\b(triste|tristeza|llor|deprim|duele|dolor|sola|solo|extran|perdi|vacio|desanim|me siento mal|no puedo mas|rompi|termin(e|amos) con)/;
+const ANXIOUS = /\b(ansi|estres|nervios|miedo|panico|angusti|agobi|abrum|tension|me late|acelerad)/;
+const WORRIED = /\b(preocup|problema|me da pena|no se que hacer|que hago|insegur)/;
+const WIN = /\b(lo logre|lo hice|logre|consegui|termine|me fue (muy )?bien|lo consegui|gane|aprobe|me ascendieron|estoy feliz|celebr|por fin)/;
+const THANKS = /\b(gracias|te agradezco|agradecid)/;
+const PLAYFUL = /(jaja|jeje|jiji|😂|🤣|😜|😉|eres (muy )?(linda|bonita|tierna)|te quiero)/;
+const UNSURE = /\b(no se|duda|decidir|confundid|no entiendo|que opinas|como saber)/;
+const DRIVE = /\b(quiero (lograr|empezar|cambiar|ser|crear)|meta|objetivo|habito|disciplina|plan|empezar|motiv|proposito)/;
+const HELLO = /^(hola|buen(os|as) (dias|tardes|noches)|hey|que tal)\b/;
+
+/**
+ * Qué cara pone Alma ante lo que contó la persona (reglas, sin IA ni tokens).
+ * Sintonía (Daniel Stern): refleja el estado más suave y acompaña hacia lo que ayuda;
+ * con ansiedad o crisis no se asusta: se muestra tranquila (corregulación).
+ */
+export function almaMood({ userText, tools = [], opener }: AlmaInput): AlmaMood {
+  if (opener) return 'feliz';
+  const t = norm(userText);
+  if (detectCrisis(userText)) return 'tranquila';
+  if (tools.includes('saveEvidence')) return 'emocionada';
+  if (tools.some((n) => n === 'createMoment' || n === 'offerMoment' || n === 'createGuidedContent' || n === 'suggestPractice')) return 'motivada';
+  if (SAD.test(t)) return 'triste';
+  if (ANXIOUS.test(t)) return 'tranquila';
+  if (WIN.test(t)) return 'emocionada';
+  if (THANKS.test(t)) return 'agradecida';
+  if (WORRIED.test(t)) return 'preocupada';
+  if (PLAYFUL.test(t)) return 'coqueta';
+  if (UNSURE.test(t)) return 'pensativa';
+  if (DRIVE.test(t)) return 'motivada';
+  if (HELLO.test(t.trim())) return 'feliz';
+  return 'feliz';
+}

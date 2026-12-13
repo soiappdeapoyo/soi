@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { thinkingPhrases } from '@/lib/thinking-phrases';
+import { Alma, useAlmaVisible } from '@/components/alma/alma';
 
 /**
  * Mientras SOI piensa: un pulso y frases pequeñas en cursiva que rotan (cada 3 s, fundido de opacidad).
@@ -16,10 +17,13 @@ export function Thinking({ text, agent, tool }: { text: string; agent?: string; 
     return () => clearInterval(t);
   }, [phrases]);
   const shown = tool ?? phrases[i]!;
+  const almaOn = useAlmaVisible();
   return (
-    <li className="flex items-center gap-2 py-1" role="status">
+    <li className={almaOn ? 'flex items-center gap-2.5 py-1' : 'flex items-center gap-2 py-1'} role="status">
       <span className="sr-only">SOI está pensando</span>
-      <span aria-hidden="true" className="h-2 w-2 shrink-0 animate-thinking rounded-full bg-soi-accent" />
+      {almaOn
+        ? <Alma mood="pensativa" size={40} float />
+        : <span aria-hidden="true" className="h-2 w-2 shrink-0 animate-thinking rounded-full bg-soi-accent" />}
       <span key={shown} aria-hidden="true" className="animate-enter-fade text-[13px] italic leading-snug text-soi-muted">{shown}</span>
     </li>
   );

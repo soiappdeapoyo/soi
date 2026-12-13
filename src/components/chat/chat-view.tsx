@@ -11,6 +11,7 @@ import { PAYWALL_MESSAGE } from '@/config/plans';
 import { buttonClass } from '@/components/ui/button';
 import { MessageBubble } from './message-bubble';
 import { Thinking } from './thinking';
+import { almaMood } from '@/lib/alma';
 import { TOOL_STATUS } from '@/lib/thinking-phrases';
 import { track } from '@/components/providers/analytics';
 import { detectCrisis } from '@/lib/ai/crisis';
@@ -211,6 +212,16 @@ export function ChatView({ conversationId: initialId, initialMessages = [], agen
 
   const a = activeAgent && activeAgent !== 'crisis' ? AGENTS[activeAgent] : null;
 
+  // Alma: solo el último mensaje de SOI lleva su cara (los anteriores, su espacio). Su expresión sale de lo
+  // que contó la persona y de lo que hizo SOI (reglas, sin IA). Rebota mientras SOI escribe.
+  const lastAssistant = [...messages].reverse().find((m) => m.role === 'assistant');
+  const almaFor = (m: (typeof messages)[number]) => {
+    if (m.role !== 'assistant' || m.id !== lastAssistant?.id || waiting) return null;
+    const isOpener = m.id === OPENER_ID && messages.length === 1;
+    const tools = m.parts.filter((p) => p.type.startsWith('tool-')).map((p) => p.type.slice('tool-'.length));
+    return { mood: almaMood({ userText: lastUserText, tools, opener: isOpener }), talking: status === 'streaming' && m.id === lastMsg?.id, hero: isOpener };
+  };
+
   return (
     <div className="mx-auto flex h-[calc(100dvh-9rem-env(safe-area-inset-bottom))] max-w-2xl flex-col md:h-dvh">
       {/* Quién te acompaña ahora: una línea discreta, no un bloque. */}
@@ -224,6 +235,7 @@ export function ChatView({ conversationId: initialId, initialMessages = [], agen
           {messages.map((m) => (
             <MessageBubble
               key={m.id}
+              alma={almaFor(m)}
               message={m}
               voice={voices.has(m.id)}
               autoPlay={autoVoice === m.id}
