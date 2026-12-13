@@ -1,5 +1,6 @@
 'use client';
 
+import { almaPerceive } from '@/lib/alma-store';
 import { useEffect, useRef, useState } from 'react';
 import { Pause, Play } from 'lucide-react';
 import { track } from '@/components/providers/analytics';
@@ -48,6 +49,7 @@ export function VoiceNote({ text, autoPlay = false }: { text: string; autoPlay?:
         navigator.mediaSession.setActionHandler('pause', () => { stopSpeaking(); setPlaying(false); });
       }
     } catch { /* sin Media Session */ }
+    almaPerceive.listened();
     await speak(clean, { style: 'note' });
     setPlaying(false);
     try { if ('mediaSession' in navigator) navigator.mediaSession.metadata = null; } catch { /* nada */ }

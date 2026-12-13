@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { Alma, useAlmaVisible } from './alma';
-import { useAlmaState } from '@/lib/alma-store';
+import { almaNote, almaPerceive, useAlmaState } from '@/lib/alma-store';
 import { ALMA_LINES, MOOD_ENTRY, almaHiddenOn, almaScale, snapAlma, type AlmaEvent, type AlmaPos } from '@/lib/alma';
 import { onVoiceActivity } from '@/lib/voice/player';
 import { useUnread } from '@/lib/coach/unread-store';
@@ -34,6 +34,10 @@ const GESTURES: Record<AlmaEvent, { frames: Keyframe[]; ms: number }> = {
   mood: { ms: 420, frames: [{ transform: 'scale(1)' }, { transform: 'scale(1.08, 0.93)', offset: 0.35 }, { transform: 'scale(1)' }] },
   // Escribes: asiente cortito, como diciendo «ajá».
   type: { ms: 260, frames: [{ transform: 'translateY(0) rotate(0)' }, { transform: 'translateY(2px) rotate(2deg) scale(1.02, 0.98)', offset: 0.4 }, { transform: 'translateY(0) rotate(0)' }] },
+  // Se acerca a ti (la IA lo pide cuando quiere acompañar de cerca).
+  closer: { ms: 1400, frames: [{ transform: 'scale(1) translateY(0)' }, { transform: 'scale(1.16) translateY(-4px)', offset: 0.3 }, { transform: 'scale(1.16) translateY(-4px)', offset: 0.7 }, { transform: 'scale(1) translateY(0)' }] },
+  // Respira contigo: se infla lento y suelta.
+  breathe: { ms: 4200, frames: [{ transform: 'scale(1)' }, { transform: 'scale(1.09, 1.07) translateY(-3px)', offset: 0.4 }, { transform: 'scale(1)' }] },
   // Enviaste: un saltito hacia ti, «¡recibido!».
   sent: { ms: 520, frames: [{ transform: 'translateY(0) scale(1)' }, { transform: 'translateY(1px) scale(1.06, 0.94)', offset: 0.18 }, { transform: 'translateY(-12px) scale(0.97, 1.04)', offset: 0.5 }, { transform: 'translateY(0) scale(1)' }] },
 };
@@ -191,15 +195,18 @@ export function AlmaCompanion() {
       el.animate([{ transform: `translate(${before.left - after.left}px, ${before.top - after.top}px) scale(1.06)` }, { transform: 'translate(0, 0) scale(1)' }],
         { duration: 480, easing: SPRING });
     });
+    almaPerceive.moved();
     track('alma_moved', { side: next.side });
   }
 
   function onTap() {
     track('alma_tapped', { mood: shown, path });
+    almaPerceive.tap();
     if (unread > 0 && !inChat) { router.push('/chat'); return; }
     if (bubble && !inChat) { router.push('/chat?nueva=1'); return; }
     play('giggle');
-    setBubble(ALMA_LINES[shown]);
+    // Lo que se quedó pensando la IA (su nota) o, si aún no tiene, algo de cómo se siente.
+    setBubble(almaNote() ?? ALMA_LINES[shown]);
   }
 
   if (hidden) return null;

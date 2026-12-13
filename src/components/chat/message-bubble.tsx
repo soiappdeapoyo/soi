@@ -9,6 +9,7 @@ import type { Practice } from './practice-card';
 import type { ActionCardResult } from './action-card-view';
 import type { MomentProposalResult } from './moment-proposal';
 import { VoiceNote } from './voice-note';
+import { stripAlma } from '@/lib/alma-marks';
 import type { GuidedResult } from './guided-card';
 
 // Bajo demanda: al abrir el chat solo hace falta el saludo (texto simple). El Markdown y las tarjetas
@@ -39,7 +40,9 @@ type ToolPart = { type: string; toolCallId: string; state: string; output?: unkn
 
 /** Texto plano de un mensaje (v7: el contenido vive en `parts`). */
 export function messageText(message: UIMessage) {
-  return message.parts.map((p) => (p.type === 'text' ? p.text : '')).join('');
+  const raw = message.parts.map((p) => (p.type === 'text' ? p.text : '')).join('');
+  // Las marcas de Alma ([[alma:…]]) mueven su cuerpo; la persona no las ve.
+  return message.role === 'assistant' ? stripAlma(raw) : raw;
 }
 
 function ToolResult({ part, onReflected, onSend }: { part: ToolPart; onReflected?: Reflect; onSend?: (text: string) => void }) {

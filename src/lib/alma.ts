@@ -47,7 +47,7 @@ export function almaMood({ userText, tools = [], opener }: AlmaInput): AlmaMood 
 
 /* ---------- Alma flotante ---------- */
 
-export type AlmaEvent = 'hop' | 'celebrate' | 'giggle' | 'glance-left' | 'glance-right' | 'lean-up' | 'lean-down' | 'mood' | 'type' | 'sent';
+export type AlmaEvent = 'hop' | 'celebrate' | 'giggle' | 'glance-left' | 'glance-right' | 'lean-up' | 'lean-down' | 'mood' | 'type' | 'sent' | 'closer' | 'breathe';
 
 /** Gesto con el que Alma entra a cada emoción (el movimiento en bucle vive en CSS: `.alma-m-<emoción>`). */
 export const MOOD_ENTRY: Record<AlmaMood, AlmaEvent> = {

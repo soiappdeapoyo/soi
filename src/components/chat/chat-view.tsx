@@ -12,7 +12,8 @@ import { buttonClass } from '@/components/ui/button';
 import { MessageBubble } from './message-bubble';
 import { Thinking } from './thinking';
 import { almaMood } from '@/lib/alma';
-import { almaReact, almaSet } from '@/lib/alma-store';
+import { almaPerceive, almaReact, almaSet, setAlmaNote } from '@/lib/alma-store';
+import { moodAt, parseAlma } from '@/lib/alma-marks';
 import { TOOL_STATUS } from '@/lib/thinking-phrases';
 import { track } from '@/components/providers/analytics';
 import { detectCrisis } from '@/lib/ai/crisis';
@@ -119,6 +120,9 @@ export function ChatView({ conversationId: initialId, initialMessages = [], agen
     },
   });
 
+  // Cada mensaje lleva lo que Alma percibió de la persona en la pantalla (solo números y banderas).
+  const send = (text: string) => sendMessage({ text }, { body: { alma: almaPerceive.take() } });
+
   // Cuando termina una respuesta que va como nota de voz, ese mensaje se vuelve audio y suena (la persona acaba de tocar Enviar).
   useEffect(() => {
     if (status !== 'ready' || !voiceNext.current) return;
@@ -199,15 +203,26 @@ export function ChatView({ conversationId: initialId, initialMessages = [], agen
     stickRef.current = true;
     track('chat_message_sent', { agent: agent ?? 'auto' });
     firstMessage(dictated.current ? 'voice' : 'typed');
-    sendMessage({ text: input.trim() });
+    send(input.trim());
     almaReact('sent');
     setInput('');
     // En el teléfono se sale del modo escritura (se cierra el teclado) para ver la respuesta.
     if (window.matchMedia('(pointer: coarse)').matches) inputRef.current?.blur();
   }
 
+  // Mientras su voz suena, Alma siente lo que va diciendo: sus marcas se reparten a lo largo del audio.
+  const voiceTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
   async function speakText(t: string) {
     unlockAudio(); // síncrono, dentro del toque en "Escuchar" (iOS)
+    almaPerceive.listened();
+    voiceTimers.current.forEach(clearTimeout); voiceTimers.current = [];
+    const msg = messages.find((m) => m.role === 'assistant' && parseAlma(m.parts.map((p) => (p.type === 'text' ? p.text : '')).join('')).clean === t);
+    if (msg) {
+      const { marks, clean } = parseAlma(msg.parts.map((p) => (p.type === 'text' ? p.text : '')).join(''));
+      const total = Math.max(1, clean.length), secs = clean.length / 14;
+      const first = moodAt(marks, 0); if (first) almaSet({ mood: first.mood });
+      for (const m of marks) if (m.at > 0) voiceTimers.current.push(setTimeout(() => { almaSet({ mood: m.mood }); if (m.gesture) almaReact(m.gesture); }, (m.at / total) * secs * 1000 + 600));
+    }
     const { speak } = await import('@/lib/voice/tts');
     await speak(t, { style: 'chat' });
   }
@@ -223,24 +238,51 @@ export function ChatView({ conversationId: initialId, initialMessages = [], agen
   const typed = useRef({ len: 0, at: 0 });
   useEffect(() => {
     almaSet({ listening: input.trim().length > 0 });
+    almaPerceive.typing(input.length, typed.current.len);
     const now = Date.now();
     if (input.length > typed.current.len && now - typed.current.at > 450) { almaReact('type'); typed.current.at = now; }
     typed.current.len = input.length;
   }, [input]);
+  // Alma ES la IA: mientras escribe, sus marcas ([[alma:emoción|gesto]]) mueven su cuerpo justo donde
+  // las pone. Si una respuesta no trae marcas, respaldo por reglas. Su nota queda para cuando la toques.
+  const rawLast = lastAssistant ? lastAssistant.parts.map((p) => (p.type === 'text' ? p.text : '')).join('') : '';
+  const seenMarks = useRef<{ id: string; n: number }>({ id: '', n: 0 });
+  useEffect(() => {
+    if (!lastAssistant) return;
+    const { marks } = parseAlma(rawLast);
+    const seen = seenMarks.current.id === lastAssistant.id ? seenMarks.current.n : (initialMessages.some((m) => m.id === lastAssistant.id) ? marks.length : 0);
+    if (marks.length > seen) {
+      const m = marks[marks.length - 1]!;
+      almaSet({ mood: m.mood });
+      if (m.gesture) almaReact(m.gesture);
+    }
+    seenMarks.current = { id: lastAssistant.id, n: marks.length };
+  }, [rawLast, lastAssistant?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (status !== 'ready' && status !== 'error') return;
     if (!lastAssistant) return;
-    const tools = lastAssistant.parts.filter((p) => p.type.startsWith('tool-')).map((p) => p.type.slice('tool-'.length));
-    const isOpener = lastAssistant.id === OPENER_ID && messages.length === 1;
-    almaSet({ mood: almaMood({ userText: lastUserText, tools, opener: isOpener }) });
+    const { marks, note } = parseAlma(rawLast);
+    if (lastAssistant.id === OPENER_ID && messages.length === 1) { almaSet({ mood: 'feliz' }); return; }
+    almaPerceive.replied();
+    if (note) setAlmaNote(note);
+    if (!marks.length) {
+      const tools = lastAssistant.parts.filter((p) => p.type.startsWith('tool-')).map((p) => p.type.slice('tool-'.length));
+      almaSet({ mood: almaMood({ userText: lastUserText, tools }) });
+    }
   }, [status, lastAssistant?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Si sale de la app y vuelve mientras hablan, Alma lo nota.
+  useEffect(() => {
+    const onVis = () => { if (document.visibilityState === 'visible') almaPerceive.returned(); };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
   useEffect(() => () => almaSet({ thinking: false, talking: false, listening: false }), []);
 
   return (
     <div className="mx-auto flex h-[calc(100dvh-9rem-env(safe-area-inset-bottom))] max-w-2xl flex-col md:h-dvh">
       {/* Quién te acompaña ahora: una línea discreta, no un bloque. */}
       <p className="nums flex h-10 shrink-0 items-center justify-center gap-1.5 text-xs text-soi-subtle" aria-live="polite">
-        <span className="font-medium text-soi-muted">SOI</span>
+        <span className="font-medium text-soi-muted">Alma</span>
         {a && <><span aria-hidden="true">·</span><span>{a.label}</span></>}
       </p>
 
@@ -257,10 +299,10 @@ export function ChatView({ conversationId: initialId, initialMessages = [], agen
               practice={m.id === OPENER_ID ? opener?.practice : null}
               proposal={m.id === OPENER_ID ? opener?.proposal : null}
               onDecline={() => setDeclined(true)}
-              onSend={(text) => { stickRef.current = true; sendMessage({ text }); }}
+              onSend={(text) => { stickRef.current = true; send(text); }}
               onReflected={(text, video) => {
                 stickRef.current = true;
-                sendMessage({ text: `Mi reflexión de «${video.title}»: ${text}` });
+                send(`Mi reflexión de «${video.title}»: ${text}`);
               }}
             />
           ))}
@@ -274,7 +316,7 @@ export function ChatView({ conversationId: initialId, initialMessages = [], agen
                     <Link key={r.label} href={r.href} className="press inline-flex h-9 items-center rounded-full bg-soi-ink px-3.5 text-sm text-white">{r.label}</Link>
                   ) : (
                     <button key={r.label} type="button" disabled={!canSend && !detectCrisis(r.text ?? '')}
-                      onClick={() => { stickRef.current = true; track('opener_reply', { label: r.label }); firstMessage('chip'); sendMessage({ text: r.text ?? r.label }); }}
+                      onClick={() => { stickRef.current = true; track('opener_reply', { label: r.label }); firstMessage('chip'); send(r.text ?? r.label); }}
                       className="press inline-flex h-9 items-center rounded-full bg-white px-3.5 text-sm text-soi-ink shadow-ring hover:shadow-soft disabled:opacity-40">
                       {r.label}
                     </button>
@@ -290,7 +332,7 @@ export function ChatView({ conversationId: initialId, initialMessages = [], agen
                         <Link href={r.href} className="press rounded px-1 py-1 underline-offset-4 hover:text-soi-ink hover:underline">{r.label}</Link>
                       ) : (
                         <button type="button" disabled={!canSend}
-                          onClick={() => { stickRef.current = true; track('opener_reply', { label: r.label }); firstMessage('link'); sendMessage({ text: r.text ?? r.label }); }}
+                          onClick={() => { stickRef.current = true; track('opener_reply', { label: r.label }); firstMessage('link'); send(r.text ?? r.label); }}
                           className="press rounded px-1 py-1 underline-offset-4 hover:text-soi-ink hover:underline disabled:opacity-40">{r.label}</button>
                       )}
                     </span>

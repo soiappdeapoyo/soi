@@ -8,6 +8,8 @@ import { detectCrisis, detectDistress } from '@/lib/ai/crisis';
 import { classifyIntent, type RouterResult } from '@/lib/ai/router';
 import { streamWithFallback, AllProvidersFailedError } from '@/lib/ai/fallback';
 import { buildSystemPrompt } from '@/lib/ai/prompts';
+import { ALMA_SELF, almaPerceptionPrompt } from '@/lib/ai/prompts/alma';
+import { parseAlma } from '@/lib/alma-marks';
 import { buildTools } from '@/lib/ai/tools';
 import { isCreatorAccount } from '@/lib/creators/profile';
 import { PROPOSAL_RULE, proposalMode } from '@/lib/ai/proposal-gate';
@@ -50,7 +52,7 @@ export async function POST(req: Request) {
   const { supabase, user } = await getSessionUser();
   if (!user) return new Response('No autorizado', { status: 401 });
 
-  const body = (await req.json()) as { messages: UIMessage[]; conversationId?: string; agent?: string };
+  const body = (await req.json()) as { messages: UIMessage[]; conversationId?: string; agent?: string; alma?: unknown };
   const messages = body.messages ?? [];
   const last = messages.at(-1);
   const text = last?.role === 'user' ? textOf(last).slice(0, 4000) : '';
@@ -207,6 +209,8 @@ export async function POST(req: Request) {
       library: ((libraryRows ?? []) as { id: string; kind: 'book' | 'pdf' | 'exercise'; title: string; author: string | null; status: string; external_id: string | null }[])
         .map((r) => ({ id: r.id, kind: r.kind, title: r.title, author: r.author, status: r.status, externalId: r.external_id })),
     }),
+    // Alma ES la IA: quién es, su cuerpo y cómo lo expresa (fijo, para la caché).
+    ALMA_SELF,
     director,
     agent === 'crisis' ? '' : editing ? EDIT_RULE : PROPOSAL_RULE[holdProposals ? 'listen' : ritmo],
     agent === 'crisis' || !proactive ? '' : proactiveRule(proactive, userTurns),
@@ -218,6 +222,7 @@ export async function POST(req: Request) {
     agent === 'crisis' ? '' : methods,
     openerText && `TU PRIMER MENSAJE EN ESTA CONVERSACIÓN FUE: "${openerText.replace(/["\n]/g, ' ').slice(0, 900)}". Continúa desde ahí sin repetir el saludo.`,
     // Lo que cambia cada minuto va al final: así la parte fija del prompt se reutiliza desde la caché del proveedor.
+    almaPerceptionPrompt(body.alma),
     time.prompt,
   ].filter(Boolean).join('\n\n');
   const recent = (first > 0 ? messages.slice(first) : messages).slice(-20);
@@ -238,13 +243,17 @@ export async function POST(req: Request) {
       system,
       await convertToModelMessages(modelMessages),
       agent === 'crisis' ? undefined : buildTools({ supabase, userId: user.id, authorName: profile?.display_name, access: toolAccess, video, creator: isCreator, proposals: canPropose, explicitAsk: asksForMoment(text), anxiety: state === 'anxiety', timeZone: profile?.timezone ?? 'America/Mexico_City' }),
-      async ({ text: out, provider, tokens, toolCalls, toolResults }) => {
+      async ({ text: raw, provider, tokens, toolCalls, toolResults }) => {
         await userSaved;
+        // Lo que Alma sintió (sus marcas) se guarda aparte: el texto queda limpio para la memoria y el resto de la app.
+        const alma = parseAlma(raw ?? '');
+        const out = alma.clean;
+        const almaMeta = alma.marks.length || alma.note ? { alma: { marks: alma.marks.map(({ mood, gesture }) => ({ mood, gesture })), note: alma.note } } : {};
         await supabase.from('messages').insert({
           conversation_id: conversationId, user_id: user.id, role: 'assistant', content: out || '…',
           agent_category: agent, provider, tokens_used: tokens,
           tool_calls: toolCalls ?? null, tool_results: toolResults ?? null,
-          ...(asVoice ? { meta: { voice: true } } : {}),
+          ...(asVoice || almaMeta.alma ? { meta: { ...(asVoice ? { voice: true } : {}), ...almaMeta } } : {}),
         });
         const { count } = await supabase.from('messages').select('id', { count: 'exact', head: true }).eq('conversation_id', conversationId);
         await supabase.from('conversations')

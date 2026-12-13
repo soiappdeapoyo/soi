@@ -18,6 +18,7 @@ export type AlmaState = {
 };
 
 const MOOD_KEY = 'soi:alma-mood';
+const NOTE_KEY = 'soi:alma-nota';
 const MOOD_TTL_MS = 20 * 60_000;
 
 function initialMood(): AlmaMood {
@@ -53,6 +54,41 @@ export function almaReact(kind: AlmaEvent) {
   state = { ...get(), event: { kind, at: Date.now() } };
   emit();
 }
+
+/* ---------- Lo que Alma se queda pensando (su nota, escrita por la IA) ---------- */
+export function almaNote(): string | null {
+  try { return sessionStorage.getItem(NOTE_KEY); } catch { return null; }
+}
+export function setAlmaNote(note: string | null) {
+  try { if (note) sessionStorage.setItem(NOTE_KEY, note); else sessionStorage.removeItem(NOTE_KEY); } catch { /* modo privado */ }
+}
+
+/* ---------- Lo que Alma percibe (se manda con el próximo mensaje y se reinicia) ---------- */
+type Signals = { taps: number; moved: boolean; listened: boolean; returned: boolean; typingStart: number; deletions: number; lastReplyAt: number };
+const sig: Signals = { taps: 0, moved: false, listened: false, returned: false, typingStart: 0, deletions: 0, lastReplyAt: 0 };
+export const almaPerceive = {
+  tap() { sig.taps++; },
+  moved() { sig.moved = true; },
+  listened() { sig.listened = true; },
+  returned() { sig.returned = true; },
+  typing(len: number, prevLen: number) {
+    if (len > 0 && !sig.typingStart) sig.typingStart = Date.now();
+    if (len < prevLen) sig.deletions++;
+    if (len === 0) { sig.typingStart = 0; }
+  },
+  replied() { sig.lastReplyAt = Date.now(); },
+  /** Lo que viaja con el mensaje (solo números y banderas). */
+  take() {
+    const now = Date.now();
+    const out = {
+      typingMs: sig.typingStart ? now - sig.typingStart : 0, deletions: sig.deletions, taps: sig.taps,
+      moved: sig.moved, listened: sig.listened, returned: sig.returned,
+      awayMin: sig.lastReplyAt ? Math.max(0, Math.round(((sig.typingStart || now) - sig.lastReplyAt) / 60000)) : 0,
+    };
+    Object.assign(sig, { taps: 0, moved: false, listened: false, returned: false, typingStart: 0, deletions: 0 });
+    return out;
+  },
+};
 
 export function useAlmaState(): AlmaState {
   return useSyncExternalStore(

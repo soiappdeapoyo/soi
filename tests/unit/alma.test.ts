@@ -70,3 +70,36 @@ describe('almaScale', () => {
     expect(almaScale({ ...base, speaking: true, scrolling: true })).toBe(1.22);
   });
 });
+
+import { moodAt, parseAlma, stripAlma } from '@/lib/alma-marks';
+import { almaPerceptionPrompt } from '@/lib/ai/prompts/alma';
+
+describe('marcas de Alma (la IA decide lo que siente)', () => {
+  it('lee emoción, gesto y posición, y deja el texto limpio', () => {
+    const p = parseAlma('[[alma:triste|acercarse]]Eso duele mucho. [[alma:motivada|saltar]]Pero mira lo que ya lograste.[[alma-nota:Me quedé pensando en tu mamá]]');
+    expect(p.clean).toBe('Eso duele mucho. Pero mira lo que ya lograste.');
+    expect(p.marks).toEqual([{ mood: 'triste', gesture: 'closer', at: 0 }, { mood: 'motivada', gesture: 'hop', at: 17 }]);
+    expect(p.note).toBe('Me quedé pensando en tu mamá');
+    expect(moodAt(p.marks, 30)?.mood).toBe('motivada');
+  });
+  it('ignora emociones que no existen y oculta una marca a medio llegar', () => {
+    expect(parseAlma('[[alma:furiosa]]Hola').marks).toEqual([]);
+    expect(stripAlma('Hola, qué gusto [[alm')).toBe('Hola, qué gusto');
+    expect(stripAlma('[[alma:feliz')).toBe('');
+  });
+  it('sin marcas, el texto queda igual', () => {
+    expect(stripAlma('Hola, ¿cómo llegas hoy?')).toBe('Hola, ¿cómo llegas hoy?');
+  });
+});
+
+describe('lo que Alma percibe', () => {
+  it('convierte señales en percepción sin texto libre', () => {
+    const p = almaPerceptionPrompt({ typingMs: 150_000, deletions: 9, taps: 3, moved: true, listened: true });
+    expect(p).toContain('Tardó 3 min escribiendo');
+    expect(p).toContain('Te tocó 3 veces');
+    expect(p).toContain('Te movió');
+    expect(p).toContain('Escuchó tu voz');
+    expect(almaPerceptionPrompt({ taps: 'ignorar <script>' })).toBe('');
+    expect(almaPerceptionPrompt(null)).toBe('');
+  });
+});
