@@ -124,6 +124,11 @@ fs.mkdirSync(OUT, { recursive: true });
     console.error('sellados', sealed);
   }
   dropSpecks(); // lo que el sellado volvió opaco fuera de la silueta (motas)
+  { // el render limpio (sin ranuras, motas ni el fondo del hueco de la cola): base de los microvideos (scripts/alma-clip-frame.cjs)
+    const raw = Buffer.alloc(N * 4);
+    for (let i = 0; i < N * 4; i++) raw[i] = Math.max(0, Math.min(255, Math.round(img[i])));
+    await sharp(raw, { raw: { width: W, height: H, channels: 4 } }).webp({ quality: 90, alphaQuality: 95, effort: 6 }).toFile(`${OUT}/../hero-clean.webp`);
+  }
 
   // ---------- 3) Partes (en coordenadas del render 432x640) ----------
   const P = {

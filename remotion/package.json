@@ -1,0 +1,18 @@
+{
+  "name": "soi-alma-clips",
+  "private": true,
+  "description": "Procesa los microvideos de Alma (clips con IA de /panel/alma) con Remotion. Aparte de la app para no pesar en su build.",
+  "type": "module",
+  "scripts": {
+    "fetch": "node render.mjs --fetch",
+    "render": "node render.mjs",
+    "studio": "remotion studio index.ts --public-dir ../tmp/alma-clips"
+  },
+  "devDependencies": {
+    "@remotion/bundler": "4.0.549",
+    "@remotion/cli": "4.0.549",
+    "@remotion/media-utils": "4.0.549",
+    "@remotion/renderer": "4.0.549",
+    "remotion": "4.0.549"
+  }
+}

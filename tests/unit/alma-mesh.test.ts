@@ -57,3 +57,28 @@ describe('alma-mesh', () => {
     }
   });
 });
+
+describe('alma-clips', async () => {
+  const { clipFor, clipBlocked, stepClip, CLIP_FADE_S } = await import('@/lib/alma-clips');
+  const files = { feliz: { id: 'feliz', src: '/alma/clips/feliz.mp4', ms: 3000 }, wave: { id: 'wave', src: '/alma/clips/wave.mp4', ms: 3000 } };
+
+  it('elige el clip de la emoción o del gesto; sin archivo, ninguno', () => {
+    expect(clipFor({ kind: 'mood', mood: 'feliz' }, files)?.id).toBe('feliz');
+    expect(clipFor({ kind: 'event', event: 'wave' }, files)?.id).toBe('wave');
+    expect(clipFor({ kind: 'mood', mood: 'triste' }, files)).toBeNull();
+    expect(clipFor({ kind: 'event', event: 'type' }, files)).toBeNull();
+  });
+
+  it('nunca mientras habla, escucha o piensa, ni con «reducir movimiento»', () => {
+    expect(clipBlocked({})).toBe(false);
+    for (const k of ['speaking', 'talking', 'listening', 'thinking', 'still'] as const) expect(clipBlocked({ [k]: true })).toBe(true);
+  });
+
+  it('entra, se queda y sale al acabar o si lo interrumpen', () => {
+    let c = stepClip({ phase: 'in', mix: 0 }, CLIP_FADE_S / 2, 3, false)!;
+    expect(c.mix).toBeCloseTo(0.5); expect(c.phase).toBe('in');
+    c = stepClip(c, CLIP_FADE_S, 3, false)!; expect(c).toEqual({ phase: 'play', mix: 1 });
+    c = stepClip(c, 0.016, 0.1, false)!; expect(c.phase).toBe('out');
+    expect(stepClip({ phase: 'play', mix: 1 }, 1, 2, true)).toBeNull();
+  });
+});

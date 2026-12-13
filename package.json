@@ -12,7 +12,10 @@
     "test:e2e": "playwright test",
     "db:push": "supabase db push",
     "db:reset": "supabase db reset",
-    "db:seed": "psql \"$DATABASE_URL\" -f supabase/seed.sql"
+    "db:seed": "psql \"$DATABASE_URL\" -f supabase/seed.sql",
+    "alma:clips": "npm --prefix remotion run render",
+    "alma:clips:fetch": "npm --prefix remotion run fetch",
+    "alma:clips:install": "npm --prefix remotion install"
   },
   "dependencies": {
     "@ai-sdk/deepseek": "^3.0.58",

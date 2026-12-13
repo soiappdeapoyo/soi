@@ -13,3 +13,6 @@ playwright-report/
 test-results/
 supabase/.temp/
 supabase/.branches/
+
+# clips crudos de Alma (npm run alma:clips)
+/tmp/

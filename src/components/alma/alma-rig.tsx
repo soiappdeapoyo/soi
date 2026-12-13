@@ -6,7 +6,9 @@ import { RIG_BOXES, RIG_BROWS, RIG_CHEEKS, RIG_EYES, RIG_HEART, RIG_MOUTH, RIG_P
 import type { AlmaEvent } from '@/lib/alma';
 import { voiceLevel } from '@/lib/voice/player';
 import { almaMeshes, boneMatrices, boneUniform, clampArmL, clampArmR } from '@/lib/alma-mesh';
-import { createMeshRenderer, type MeshRenderer } from './alma-mesh-gl';
+import { createMeshRenderer, type ClipDraw, type MeshRenderer } from './alma-mesh-gl';
+import { CLIP_FRAME } from '@/config/alma-clips';
+import { clipBlocked, clipFor, stepClip, type ClipPhase, type ClipTrigger } from '@/lib/alma-clips';
 import {
   GESTURE_MS, NEUTRAL, blinkAmount, browPath, frame, lidPaths, lowLidPath, mouthShape, nextBlink, type Pose,
 } from '@/lib/alma-rig';
@@ -54,6 +56,10 @@ export function AlmaRig({ mood, talking, speaking, listening, thinking, listenSi
   const canvas = useRef<HTMLCanvasElement>(null);
   const gl = useRef<{ r: MeshRenderer; u: Float32Array<ArrayBuffer> } | null>(null);
   const lastPose = useRef<Pose>({ ...NEUTRAL });
+  /** El microvideo que se está viendo (o null): sus momentos expresivos; mientras habla, el muñeco. */
+  const clip = useRef<(ClipPhase & { video: HTMLVideoElement }) | null>(null);
+  const videos = useRef(new Map<string, HTMLVideoElement>());
+  const playClip = useRef<(t: ClipTrigger) => void>(() => {});
   const props = useRef({ mood, talking, speaking, listening, thinking, listenSide });
   props.current = { mood, talking, speaking, listening, thinking, listenSide };
   const gest = useRef<{ kind: AlmaEvent; start: number } | null>(null);
@@ -102,15 +108,26 @@ export function AlmaRig({ mood, talking, speaking, listening, thinking, listenSi
 
   function drawMesh(p: Pose) {
     const g0 = gl.current; if (!g0) return;
-    g0.r.draw(boneUniform(boneMatrices(p), g0.u), [VIEW.x, VIEW.y, VIEW.w, VIEW.h]);
+    const c = clip.current;
+    const draw: ClipDraw | null = c ? { video: c.video, rect: [CLIP_FRAME.x, CLIP_FRAME.y, CLIP_FRAME.size], mix: c.mix } : null;
+    g0.r.draw(boneUniform(boneMatrices(p), g0.u), [VIEW.x, VIEW.y, VIEW.w, VIEW.h], draw);
+    // la cara viva (SVG) se va mientras el clip se ve completo
+    if (svg.current) svg.current.style.opacity = c && c.mix >= 0.999 && c.video.readyState >= 2 ? '0' : '1';
   }
 
   // Un gesto nuevo empieza ahora.
   useEffect(() => {
     if (!event) return;
     gest.current = { kind: event.kind, start: performance.now() };
+    playClip.current({ kind: 'event', event: event.kind });
     poke.current();
   }, [event]);
+  // al cambiar de emoción (no al aparecer), su clip
+  const firstMood = useRef(true);
+  useEffect(() => {
+    if (firstMood.current) { firstMood.current = false; return; }
+    playClip.current({ kind: 'mood', mood });
+  }, [mood]);
   useEffect(() => { poke.current(); }, [mood, talking, speaking, listening, thinking]);
 
   useEffect(() => {
@@ -172,9 +189,32 @@ export function AlmaRig({ mood, talking, speaking, listening, thinking, listenSi
       G.sparkle?.setAttribute('transform', `translate(${RIG_PIVOTS.sparkle[0]} ${RIG_PIVOTS.sparkle[1]}) scale(${(0.9 + 0.2 * sp).toFixed(3)}) translate(${-RIG_PIVOTS.sparkle[0]} ${-RIG_PIVOTS.sparkle[1]})`);
     };
 
+    const cache = videos.current;
+    playClip.current = (t) => {
+      const P = props.current;
+      if (!gl.current || clip.current || clipBlocked({ ...P, still }) || document.hidden) return;
+      const f = clipFor(t); if (!f) return;
+      let v = videos.current.get(f.id);
+      if (!v) {
+        v = document.createElement('video');
+        v.muted = true; v.defaultMuted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.preload = 'auto'; v.src = f.src;
+        videos.current.set(f.id, v);
+      }
+      const video = v;
+      video.currentTime = 0;
+      // empieza a verse cuando de verdad está corriendo (si el teléfono no deja reproducir, sigue el muñeco)
+      video.play().then(() => { if (!clip.current) { clip.current = { phase: 'in', mix: 0, video }; start(); } }).catch(() => {});
+    };
+
     const step = (now: number) => {
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
       const P = props.current;
+      if (clip.current) {
+        const c = clip.current, v = c.video;
+        const remaining = Number.isFinite(v.duration) ? v.duration - v.currentTime : 1;
+        const next = stepClip(c, dt, v.ended ? 0 : remaining, clipBlocked(P));
+        if (next) clip.current = { ...next, video: v }; else { clip.current = null; v.pause(); }
+      }
       if (now >= blink.at + 400) blink = nextBlink(now);
       let gk: AlmaEvent | null = null, gp: number | undefined;
       if (gest.current) { gp = (now - gest.current.start) / GESTURE_MS[gest.current.kind]; gk = gest.current.kind; if (gp >= 1) gest.current = null; }
@@ -202,7 +242,7 @@ export function AlmaRig({ mood, talking, speaking, listening, thinking, listenSi
     const vis = () => (document.hidden ? stop() : start());
     document.addEventListener('visibilitychange', vis);
     start();
-    return () => { stop(); io.disconnect(); document.removeEventListener('visibilitychange', vis); window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerdown', onMove); poke.current = () => {}; };
+    return () => { stop(); playClip.current = () => {}; clip.current = null; for (const v of cache.values()) { v.pause(); v.removeAttribute('src'); v.load(); } cache.clear(); io.disconnect(); document.removeEventListener('visibilitychange', vis); window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerdown', onMove); poke.current = () => {}; };
   }, []);
 
   const im = (k: RigLayer) => {
