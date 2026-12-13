@@ -50,7 +50,28 @@ export const MOOD_POSES: Record<AlmaMood, MoodDef> = {
 export const GESTURE_MS: Record<AlmaEvent, number> = {
   hop: 620, celebrate: 1300, giggle: 750, 'glance-left': 900, 'glance-right': 900, 'lean-up': 650, 'lean-down': 650,
   mood: 420, type: 280, sent: 520, closer: 1400, breathe: 4200, wave: 1700,
+  stretch: 1700, 'look-around': 1900, 'ear-flick': 520, swing: 1700, tilt: 1500, spin: 950,
 };
+
+/** Gestos que hace sola, por emoción (los más tranquilos para las emociones bajas). */
+const FIDGETS: Record<AlmaMood, AlmaEvent[]> = {
+  feliz: ['look-around', 'swing', 'tilt', 'ear-flick', 'wave', 'stretch', 'spin', 'hop'],
+  tranquila: ['stretch', 'ear-flick', 'tilt', 'breathe', 'look-around'],
+  coqueta: ['tilt', 'giggle', 'swing', 'spin', 'ear-flick', 'wave'],
+  emocionada: ['spin', 'hop', 'celebrate', 'swing', 'wave'],
+  pensativa: ['look-around', 'tilt', 'ear-flick', 'stretch'],
+  triste: ['ear-flick', 'tilt', 'breathe'],
+  motivada: ['hop', 'swing', 'stretch', 'spin', 'look-around'],
+  agradecida: ['tilt', 'swing', 'ear-flick', 'wave'],
+  preocupada: ['look-around', 'ear-flick', 'tilt'],
+};
+
+/** Un gesto espontáneo para esta emoción (nunca el mismo dos veces seguidas). */
+export function pickFidget(mood: AlmaMood, last: AlmaEvent | null = null, rnd = Math.random): AlmaEvent {
+  const all = FIDGETS[mood];
+  const options = all.length > 1 ? all.filter((g) => g !== last) : all;
+  return options[Math.floor(rnd() * options.length) % options.length]!;
+}
 
 const S = Math.sin, PI = Math.PI;
 const env = (p: number) => S(PI * Math.min(1, Math.max(0, p))); // sube y baja
@@ -95,6 +116,41 @@ export function gesture(kind: AlmaEvent, p: number, o: Pose): void {
       break;
     }
     case 'wave': o.armL += (24 + 14 * S(6 * PI * p)) * hold(p, 0.18); o.headRot += 5 * hold(p, 0.2); o.mouthOpen = Math.max(o.mouthOpen, 0.45 * hold(p)); break;
+    case 'stretch': {
+      // se estira: brazos arriba, se alarga, ojos cerrados y un bostezo
+      const h = hold(p, 0.25);
+      o.armL += 34 * h; o.armR += 16 * h; o.sy *= 1 + 0.06 * h; o.sx *= 1 - 0.03 * h; o.headY -= 4 * h; o.headRot -= 4 * h;
+      if (p > 0.2 && p < 0.85) { o.openL = 0; o.openR = 0; o.arch = 0; o.mouthOpen = Math.max(o.mouthOpen, 0.75 * env((p - 0.2) / 0.65)); o.mouthSmile = 0.15; o.mouthW = 0.7; }
+      o.earL += 6 * h; o.earR -= 6 * h;
+      break;
+    }
+    case 'look-around': {
+      // mira a un lado y al otro, con la cabeza
+      const h = hold(p, 0.15), w = S(2 * PI * p);
+      o.gazeX = w * h; o.headRot += 10 * w * h; o.headX += 3 * w * h; o.browL += 1.5 * h; o.browR += 1.5 * h; o.earL += 4 * h; o.earR -= 4 * h;
+      break;
+    }
+    case 'ear-flick': o.earL += 22 * S(6 * PI * p) * e; o.earR -= 16 * S(6 * PI * p + 1) * e; o.headRot += 2 * e; break;
+    case 'swing': {
+      // columpia los pies y la cola, contenta
+      const h = hold(p, 0.15), w = S(4 * PI * p);
+      o.footL += 24 * w * h; o.footR -= 24 * w * h; o.tail += 14 * w * h; o.rot += 3 * w * h; o.armL += 6 * h; o.mouthSmile = Math.max(o.mouthSmile, 0.85);
+      break;
+    }
+    case 'tilt': {
+      // ladea la cabeza, curiosa
+      const h = hold(p, 0.2);
+      o.headRot += 13 * h; o.rot += 3 * h; o.browL += 3 * h; o.browR -= 1 * h; o.gazeX = 0.4 * h + o.gazeX * (1 - h); o.mouthW *= 1 - 0.3 * h; o.earL += 6 * h; o.earR += 4 * h;
+      break;
+    }
+    case 'spin': {
+      // una vuelta completa en el aire
+      const q = p < 0.5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2;
+      o.rot += 360 * q; o.y -= 26 * e; o.armL += 18 * e; o.armR += 12 * e; o.footL += 12 * e; o.footR -= 12 * e;
+      if (p > 0.15 && p < 0.85) { o.openL = 0; o.openR = 0; o.arch = 1; }
+      o.mouthOpen = Math.max(o.mouthOpen, 0.6 * e); o.mouthSmile = 1; o.sparkle = Math.max(o.sparkle, e);
+      break;
+    }
   }
 }
 
@@ -137,9 +193,11 @@ export function frame(f: FrameInput): Pose {
     o.headRot += m.sway * S(2 * PI * t * 0.23 + 0.7) + 0.8 * S(t * 1.7);
     o.headY += 0.8 * S(2 * PI * t * 0.28 + 0.4);
     // pies colgando, cola, brazos y orejas con vida propia
-    o.footL += 6 * S(2 * PI * t * 0.5 * k); o.footR += 6 * S(2 * PI * t * 0.5 * k + 1.7);
-    o.tail += 7 * S(2 * PI * t * 0.38 * k) + 2 * S(t * 2.9);
-    o.armL += 3 * S(2 * PI * t * 0.3 + 2); o.armR += 2.5 * S(2 * PI * t * 0.27 + 1);
+    // (amplios: Alma se ve pequeña en la app y un movimiento sutil no se notaría)
+    o.footL += 10 * S(2 * PI * t * 0.5 * k); o.footR += 10 * S(2 * PI * t * 0.5 * k + 1.7);
+    o.tail += 11 * S(2 * PI * t * 0.38 * k) + 3 * S(t * 2.9);
+    o.armL += 6 * S(2 * PI * t * 0.3 + 2); o.armR += 4 * S(2 * PI * t * 0.27 + 1);
+    o.headRot += 2 * S(2 * PI * t * 0.13 + 2.1);
     const twitch = Math.max(0, S(t * 0.9) * S(t * 2.3) - 0.75) * 40;
     o.earL += twitch * S(t * 30); o.earR -= 1.5 * S(2 * PI * t * 0.2) + Math.max(0, S(t * 0.7 + 2) * S(t * 1.9) - 0.78) * 36 * S(t * 28);
     o.sparkle = Math.max(o.sparkle, 0.35 + 0.25 * S(t * 2.2));

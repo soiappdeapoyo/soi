@@ -66,7 +66,9 @@ export function almaEmpathy(text: string): AlmaMood | null {
 
 /* ---------- Alma flotante ---------- */
 
-export type AlmaEvent = 'hop' | 'celebrate' | 'giggle' | 'glance-left' | 'glance-right' | 'lean-up' | 'lean-down' | 'mood' | 'type' | 'sent' | 'closer' | 'breathe' | 'wave';
+export type AlmaEvent = 'hop' | 'celebrate' | 'giggle' | 'glance-left' | 'glance-right' | 'lean-up' | 'lean-down' | 'mood' | 'type' | 'sent' | 'closer' | 'breathe' | 'wave'
+  // gestos espontáneos (los hace sola, sin que pase nada)
+  | 'stretch' | 'look-around' | 'ear-flick' | 'swing' | 'tilt' | 'spin';
 
 /** Gesto con el que Alma entra a cada emoción (su movimiento continuo vive en `frame`, src/lib/alma-rig.ts). */
 export const MOOD_ENTRY: Record<AlmaMood, AlmaEvent> = {

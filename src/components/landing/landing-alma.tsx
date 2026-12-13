@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Alma } from '@/components/alma/alma';
+import { sparkle } from '@/components/alma/sparkle';
 import { MOOD_ENTRY, type AlmaEvent } from '@/lib/alma';
 import type { AlmaMood } from '@/config/alma';
 import { currentPerch, LOOP_MS, loopOffset, parsePerch, perchTarget, springStep, type Perch, type Vec } from '@/lib/alma-flight';
@@ -78,20 +79,6 @@ export function LandingAlma({ mood, thinking, listening, speech, replyAt, typedA
       return [{ rect: { top: r.top, bottom: r.bottom, left: r.left, width: r.width }, ...p }];
     });
 
-    const spark = (x: number, y: number) => {
-      const box = trail.current;
-      if (!box || box.childElementCount > 14) return;
-      const d = document.createElement('span');
-      const size = 4 + Math.random() * 5;
-      d.style.cssText = `position:absolute;left:${x}px;top:${y}px;width:${size}px;height:${size}px;border-radius:9999px;background:#fff;box-shadow:0 0 8px 2px rgba(182,155,255,.9);pointer-events:none`;
-      box.appendChild(d);
-      const a = d.animate(
-        [{ opacity: 0.95, transform: 'translate(-50%,-50%) scale(1)' }, { opacity: 0, transform: `translate(-50%,-50%) translate(${(Math.random() - 0.5) * 18}px, ${10 + Math.random() * 16}px) scale(0.3)` }],
-        { duration: 700, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' },
-      );
-      a.onfinish = () => d.remove();
-    };
-
     const tick = (now: number) => {
       raf = requestAnimationFrame(tick);
       if (document.hidden) { prev = now; return; }
@@ -142,7 +129,7 @@ export function LandingAlma({ mood, thinking, listening, speech, replyAt, typedA
           if (!waved) { waved = true; play('wave'); }
           if (slotVisible && !L.loopAt) stuck = true; // en su lugar se queda pegada al hacer scroll
         }
-        if (speed > 520 && now - lastSpark > 45) { lastSpark = now; spark(pos.x + pos.s * 0.3, pos.y + pos.s * 0.75); }
+        if (speed > 520 && now - lastSpark > 45) { lastSpark = now; sparkle(trail.current, pos.x + pos.s * 0.3, pos.y + pos.s * 0.75); }
       }
       // Volando: se inclina hacia donde va y flota; en su lugar, quieta (el cuerpo ya respira).
       const tilt = reduced ? 0 : Math.max(-16, Math.min(16, vel.x * 0.025));

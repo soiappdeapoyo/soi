@@ -126,6 +126,9 @@ export function AlmaRig({ mood, talking, speaking, listening, thinking, listenSi
         t: (now - t0) / 1000, mood: P.mood, speaking: P.speaking, level: P.speaking ? voiceLevel() : null, talking: P.talking, listening: P.listening, thinking: P.thinking,
         listenSide: P.listenSide, gestureKind: gk, gestureP: gp, look: lookNow, blink: still ? 0 : blinkAmount(now - blink.at, blink.double), still,
       });
+      // una vuelta completa (spin) no se desenrolla al terminar: el giro se toma por el camino corto
+      while (target.rot - cur.rot > 180) cur.rot += 360;
+      while (cur.rot - target.rot > 180) cur.rot -= 360;
       for (const k of KEYS) {
         const kk = FAST.has(k) ? 32 : MID.has(k) ? 16 : 9;
         cur[k] += (target[k] - cur[k]) * (still ? 1 : 1 - Math.exp(-dt * kk));

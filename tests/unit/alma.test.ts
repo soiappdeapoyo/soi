@@ -194,3 +194,45 @@ describe('Alma vuela por la landing', () => {
     expect(parsePerch('')).toBeNull();
   });
 });
+
+import { edgeRange, edgeXY, roamTarget } from '@/lib/alma-flight';
+import { pickFidget } from '@/lib/alma-rig';
+
+describe('Alma se mueve sola en la app', () => {
+  it('vuela solo por los bordes y dentro de la pantalla', () => {
+    for (const [vw, vh] of [[390, 844], [1440, 900], [800, 1000]] as const) {
+      const size = vw < 768 ? 76 : 92;
+      const { min, max } = edgeRange(size, vw, vh);
+      let p = { side: 'left' as const as 'left' | 'right', y: 96 };
+      for (let i = 0; i < 200; i++) {
+        const n = roamTarget(p, size, vw, vh);
+        expect(n.y).toBeGreaterThanOrEqual(min); expect(n.y).toBeLessThanOrEqual(max);
+        const xy = edgeXY(n, size, vw, vh);
+        expect(xy.x).toBeGreaterThanOrEqual(0); expect(xy.x + size).toBeLessThanOrEqual(vw);
+        expect(xy.y).toBeGreaterThanOrEqual(0); expect(xy.y + size).toBeLessThanOrEqual(vh);
+        p = n;
+      }
+    }
+  });
+  it('si no cruza, se mueve una distancia que se note', () => {
+    const r = [0.9, 0.5, 0.2]; let i = 0; const rnd = () => r[i++ % r.length]!;
+    const n = roamTarget({ side: 'right', y: 300 }, 76, 390, 844, rnd);
+    expect(n.side).toBe('right');
+    expect(Math.abs(n.y - 300)).toBeGreaterThan(100);
+  });
+  it('sus gestos espontáneos existen, cambian y dejan una pose válida', () => {
+    for (const m of Object.keys(ALMA_MOODS) as (keyof typeof ALMA_MOODS)[]) {
+      let last = null as ReturnType<typeof pickFidget> | null;
+      for (let i = 0; i < 20; i++) {
+        const g = pickFidget(m, last);
+        expect(GESTURE_MS[g]).toBeGreaterThan(0);
+        if (last) expect(g).not.toBe(last);
+        last = g;
+        for (const p of [0.1, 0.5, 0.9]) {
+          const o = frame({ t: 3, mood: m, gestureKind: g, gestureP: p });
+          for (const v of Object.values(o)) expect(Number.isFinite(v)).toBe(true);
+        }
+      }
+    }
+  });
+});

@@ -64,3 +64,33 @@ export function parsePerch(attr: string | null): { line: string; side: 'left' | 
   if (!line?.trim()) return null;
   return { line: line.trim(), side: side?.trim() === 'left' ? 'left' : 'right' };
 }
+
+/* ---------- En la app: se desplaza sola por los bordes ---------- */
+export type EdgePos = { side: 'left' | 'right'; y: number };
+
+/** Dónde queda en pantalla (esquina de arriba a la izquierda, px) un lugar del borde (`y` = distancia al piso). */
+export function edgeXY(p: EdgePos, size: number, vw: number, vh: number, lift = 0): { x: number; y: number } {
+  const left = vw >= 1024 ? 292 : vw >= 768 ? 84 : 8; // después del sidebar
+  const right = vw >= 768 ? 16 : 8;
+  return { x: p.side === 'left' ? left : vw - size - right, y: vh - (p.y + lift) - size };
+}
+
+/** El rango de alturas por donde puede volar sin tapar la barra de abajo ni el encabezado. */
+export function edgeRange(size: number, vw: number, vh: number): { min: number; max: number } {
+  const min = vw < 768 ? 96 : 32;
+  return { min, max: Math.max(min, vh - size - 130) };
+}
+
+/**
+ * A dónde vuela sola: siempre por los bordes (nunca encima del contenido); a veces cruza al otro lado y, si se
+ * queda del mismo, sube o baja una distancia que se note.
+ */
+export function roamTarget(from: EdgePos, size: number, vw: number, vh: number, rnd = Math.random): EdgePos {
+  const { min, max } = edgeRange(size, vw, vh);
+  const cross = rnd() < 0.4;
+  const span = max - min;
+  let y = min + rnd() * span;
+  if (!cross && span > 0 && Math.abs(y - from.y) < span * 0.3) y = from.y > min + span / 2 ? min + rnd() * span * 0.35 : max - rnd() * span * 0.35;
+  const side = cross ? (from.side === 'left' ? 'right' : 'left') : from.side;
+  return { side, y: Math.round(Math.max(min, Math.min(max, y))) };
+}
