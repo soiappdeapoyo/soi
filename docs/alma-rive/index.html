@@ -55,6 +55,13 @@ button{font:inherit;font-weight:700;border:0;border-radius:999px;padding:10px 16
 .steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;counter-reset:s}
 .steps div{background:var(--bg);border-radius:16px;padding:14px 16px;border:1px solid var(--line)}
 .note{color:var(--muted);font-size:14px}
+.sketches{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,460px),1fr));gap:16px}
+.sketches figure{margin:0;background:var(--bg);border:1px solid var(--line);border-radius:18px;overflow:hidden}
+.sketches img{width:100%;height:auto;background:#eee}
+.sketches figcaption{padding:12px 14px}
+.sketches b{font-family:Fredoka,sans-serif;font-weight:500;font-size:18px;display:block}
+.sketches .ok{color:light-dark(#1f7a4d,#7fd8a8)}.sketches .no{color:light-dark(#a23a2a,#ff9a8a)}
+.sketches p{font-size:14px;margin:4px 0 0}
 @media(max-width:760px){.hero .wrap,.two{grid-template-columns:minmax(0,1fr)}.hero img{max-height:380px}}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-weight:700}.stack td:empty{display:none}}
 </style>
@@ -80,7 +87,7 @@ button{font:inherit;font-weight:700;border:0;border-radius:999px;padding:10px 16
 </header>
 
 <nav class="scroll" aria-label="Secciones">
-  <a href="#referencia">Referencia</a><a href="#partes">Partes</a><a href="#emociones">Emociones</a><a href="#boca">Boca</a><a href="#entradas">Entradas</a><a href="#gestos">Gestos</a><a href="#tecnico">Técnico</a><a href="#entrega">Entrega</a>
+  <a href="#referencia">Referencia</a><a href="#partes">Partes</a><a href="#bocetos">Bocetos</a><a href="#emociones">Emociones</a><a href="#boca">Boca</a><a href="#entradas">Entradas</a><a href="#gestos">Gestos</a><a href="#tecnico">Técnico</a><a href="#entrega">Entrega</a>
 </nav>
 
 <section class="band" id="referencia">
@@ -114,6 +121,14 @@ button{font:inherit;font-weight:700;border:0;border-radius:999px;padding:10px 16
     <h2>Partes a dibujar, cada una en su capa</h2>
     <p>Regla de oro: pinta también lo que queda oculto detrás de cada parte (el cuello bajo la cabeza, el torso bajo los brazos, la capucha bajo las orejas), para que nada deje un hueco al moverse.</p>
     <div class="parts" id="parts"></div>
+  </div>
+</section>
+
+<section class="band alt" id="bocetos">
+  <div class="wrap">
+    <h2>Bocetos de partes (guía generada con IA)</h2>
+    <p>Los generamos con un modelo de imágenes a partir de los renders de Alma, para mostrar las partes que el render original no tiene. Son una guía de intención, no el arte final: el modelo cambia proporciones y a veces se equivoca. Cuando un boceto no coincida con la referencia de arriba, manda la referencia.</p>
+    <div class="sketches" id="sketches"></div>
   </div>
 </section>
 
@@ -237,6 +252,17 @@ const parts = [
   ['Torso', ['Torso con el traje, que se infla al respirar', 'Cuello completo bajo la cabeza', 'Sombra suave en el piso (aparte), que se encoge al saltar']],
 ];
 document.getElementById('parts').innerHTML = parts.map(([t, l]) => `<div><h3>${esc(t)}</h3><ul>${l.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>`).join('');
+
+const sketches = [
+  ['cabeza', 'Cabeza: giros', 'Frente, tres cuartos a cada lado y atrás. Sirve para ver cómo se mueve la capucha y dónde quedan las orejas y las líneas de luz al girar.', 'Faltan el perfil y la cabeza inclinada; la cara sale más pequeña y redonda que en el render.'],
+  ['ojos', 'Ojos y cejas', 'Abiertos, entrecerrados, cerrados relajados, guiño, tristeza, preocupación y sorpresa. Buena guía de cejas y de cómo baja el párpado.', 'Faltan los ojos cerrados sonriendo (^^), mirar a los lados y la mirada decidida; casi todas las cejas salen preocupadas.'],
+  ['boca', 'Bocas para lip sync', 'Cerradas (sonrisa, neutra, triste), abiertas con dientes y lengua, «o» pequeña y lengua afuera: la base de la mezcla con level.', 'El modelo agregó a Alma de cuerpo entero arriba (ignorarla) y la «o» con aro negro está mal: debe ser interior oscuro como las demás.'],
+  ['brazos', 'Brazos y manos', 'Manga con puño y mano: colgando, hacia arriba, mano señalando, puño, las dos manos al frente y brazos cruzados. Muestra cómo nace la mano del puño de peluche.', 'Faltan el saludo con la mano abierta, la mano en la barbilla y las manos al pecho (ver las poses); las mangas salen sueltas, sin hombro.'],
+  ['cuerpo', 'Torso, piernas, cola y orejas', 'Torso sin cabeza con el corazón y las líneas de luz, pierna recta y doblada, las orejas en su banda de capucha y la cola entera más segmentos.', 'El torso trae los brazos pegados (hay que separarlos) y los segmentos de la cola son conchas genéricas: mejor partir la cola entera de la derecha.'],
+  ['poses', 'Poses por emoción', 'Saludo, celebración, gratitud (manos al corazón) y tristeza: la mejor guía de cómo se ve cada emoción en todo el cuerpo.', 'Salieron 4 de 6 (faltan pensativa y motivada) y la tercera mezcla pensativa y agradecida: usarla como agradecida.'],
+];
+document.getElementById('sketches').innerHTML = sketches.map(([k, t, ok, no]) =>
+  `<figure><img src="boceto-${k}.webp" alt="Boceto generado: ${esc(t)}" loading="lazy" width="1400" height="800"><figcaption><b>${esc(t)}</b><p><span class="ok">Tomar:</span> ${esc(ok)}</p><p><span class="no">Cuidado:</span> ${esc(no)}</p></figcaption></figure>`).join('');
 
 const poses = [
   ['feliz', 'Brazos sueltos, un poco abiertos', 'Ojos abiertos; a veces sonríen (^^)', 'Sonrisa abierta pequeña', 'Flota despacio y se mece'],
