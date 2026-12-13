@@ -53,15 +53,15 @@ export const GESTURE_MS: Record<AlmaEvent, number> = {
   stretch: 1700, 'look-around': 1900, 'ear-flick': 520, swing: 1700, tilt: 1500, spin: 950,
 };
 
-/** Gestos que hace sola, por emoción (los más tranquilos para las emociones bajas). */
+/** Gestos que hace sola, por emoción (los más tranquilos para las emociones bajas). Sin 'spin': gira sobre los pies y sale de su caja. */
 const FIDGETS: Record<AlmaMood, AlmaEvent[]> = {
-  feliz: ['look-around', 'swing', 'tilt', 'ear-flick', 'wave', 'stretch', 'spin', 'hop'],
+  feliz: ['look-around', 'swing', 'tilt', 'ear-flick', 'wave', 'stretch', 'hop'],
   tranquila: ['stretch', 'ear-flick', 'tilt', 'breathe', 'look-around'],
-  coqueta: ['tilt', 'giggle', 'swing', 'spin', 'ear-flick', 'wave'],
-  emocionada: ['spin', 'hop', 'celebrate', 'swing', 'wave'],
+  coqueta: ['tilt', 'giggle', 'swing', 'ear-flick', 'wave'],
+  emocionada: ['hop', 'celebrate', 'swing', 'wave'],
   pensativa: ['look-around', 'tilt', 'ear-flick', 'stretch'],
   triste: ['ear-flick', 'tilt', 'breathe'],
-  motivada: ['hop', 'swing', 'stretch', 'spin', 'look-around'],
+  motivada: ['hop', 'swing', 'stretch', 'look-around'],
   agradecida: ['tilt', 'swing', 'ear-flick', 'wave'],
   preocupada: ['look-around', 'ear-flick', 'tilt'],
 };
