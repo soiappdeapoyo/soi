@@ -40,7 +40,7 @@ fs.mkdirSync(OUT, { recursive: true });
     img[i * 4 + 3] *= f;
     for (let c = 0; c < 3; c++) img[i * 4 + c] = Math.max(0, Math.min(255, (img[i * 4 + c] - 252 * (1 - f)) / Math.max(f, 0.25)));
   }
-  { // componentes pequeñas fuera
+  const dropSpecks = () => { // componentes pequeñas fuera
     const seen = new Uint8Array(N);
     for (let s0 = 0; s0 < N; s0++) {
       if (seen[s0] || img[s0 * 4 + 3] < 16) continue;
@@ -50,7 +50,8 @@ fs.mkdirSync(OUT, { recursive: true });
       if (comp.length < 400) for (const p of comp) img[p * 4 + 3] = 0;
     }
     for (let i = 0; i < N; i++) if (img[i * 4 + 3] < 16) img[i * 4 + 3] = 0;
-  }
+  };
+  dropSpecks();
 
   // ---------- 2) Relleno push-pull: extiende los colores conocidos hacia lo desconocido ----------
   function fill(known /* Float32Array 0..1 */) {
@@ -88,6 +89,42 @@ fs.mkdirSync(OUT, { recursive: true });
     return levels[0].col;
   }
 
+  // ---------- 2b) Sellar la silueta: al quitar el fondo se borró el brillo de las líneas de luz del traje y
+  // quedaron ranuras transparentes (blancas sobre fondo claro, negras sobre oscuro) que se abren al mover las piezas.
+  // Cierre morfológico + rellenar lo encerrado: dentro de la silueta todo es opaco; el color es el brillo que había
+  // (si queda algo) mezclado con el peluche de alrededor. El hueco de verdad entre la cola y el puño se respeta.
+  {
+    const R = 6;
+    const solid = new Uint8Array(N); for (let i = 0; i < N; i++) solid[i] = img[i * 4 + 3] > 128 ? 1 : 0;
+    const morph = (src, grow) => {
+      const tmp = new Uint8Array(N), out = new Uint8Array(N);
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let v = grow ? 0 : 1; for (let k = -R; k <= R; k++) { const xx = x + k; const q = xx < 0 || xx >= W ? 0 : src[y * W + xx]; if (grow ? q : !q) { v = grow ? 1 : 0; break; } } tmp[y * W + x] = v; }
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let v = grow ? 0 : 1; for (let k = -R; k <= R; k++) { const yy = y + k; const q = yy < 0 || yy >= H ? 0 : tmp[yy * W + x]; if (grow ? q : !q) { v = grow ? 1 : 0; break; } } out[y * W + x] = v; }
+      return out;
+    };
+    // fuera de la imagen cuenta como fondo (si no, junto al borde el fondo quedaría «adentro»)
+    const closed = morph(morph(solid, true), false);
+    // lo que se alcanza desde el borde sin cruzar la silueta cerrada es fondo; lo demás, adentro
+    const outside = new Uint8Array(N), stack = [];
+    for (let x = 0; x < W; x++) for (const y of [0, H - 1]) { const q = y * W + x; if (!closed[q] && !outside[q]) { outside[q] = 1; stack.push(q); } }
+    for (let y = 0; y < H; y++) for (const x of [0, W - 1]) { const q = y * W + x; if (!closed[q] && !outside[q]) { outside[q] = 1; stack.push(q); } }
+    while (stack.length) { const q = stack.pop(); const x = q % W, y = (q / W) | 0;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue; const n = ny * W + nx; if (!outside[n] && !closed[n]) { outside[n] = 1; stack.push(n); } } }
+    const known = new Float32Array(N); for (let i = 0; i < N; i++) known[i] = img[i * 4 + 3] > 230 ? 1 : 0;
+    const col = fill(known);
+    let sealed = 0;
+    for (let i = 0; i < N; i++) {
+      if (outside[i] || hole[i] > 0.3) continue;
+      const x = i % W, y = (i / W) | 0; if (x < 86 && y < 104) continue; // los destellos van sueltos: no se unen
+      const a = img[i * 4 + 3] / 255; if (a > 0.98) continue;
+      const keep = Math.min(1, a * 2.2); // el brillo que quedó pesa según cuánto quedó
+      for (let c = 0; c < 3; c++) img[i * 4 + c] = img[i * 4 + c] * keep + col[i * 3 + c] * (1 - keep);
+      img[i * 4 + 3] = 255; sealed++;
+    }
+    console.error('sellados', sealed);
+  }
+  dropSpecks(); // lo que el sellado volvió opaco fuera de la silueta (motas)
+
   // ---------- 3) Partes (en coordenadas del render 432x640) ----------
   const P = {
     armL: poly([[111, 392], [116, 370], [138, 356], [176, 350], [214, 350], [246, 352], [266, 364], [272, 396], [266, 430], [250, 454], [222, 466], [190, 466], [156, 456], [126, 442], [112, 424]]),
@@ -104,6 +141,21 @@ fs.mkdirSync(OUT, { recursive: true });
   const M = {};
   for (const k of Object.keys(P)) M[k] = await raster(P[k]);
   M.head = await raster(headShape);
+  // los destellos: solo los trazos violetas del recuadro (antes se llevaba un pedazo de la capucha)
+  {
+    // los destellos: lo del recuadro que NO está unido a la silueta principal (antes se llevaba capucha o dejaba
+    // las orillas de los trazos en la cabeza y se veían dobles)
+    const lab = new Int32Array(N).fill(-1); const sizes = [];
+    for (let s0 = 0; s0 < N; s0++) {
+      if (lab[s0] >= 0 || img[s0 * 4 + 3] < 8) continue;
+      const id = sizes.length; let n = 0; const st = [s0]; lab[s0] = id;
+      while (st.length) { const q = st.pop(); n++; const x = q % W, y = (q / W) | 0;
+        for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue; const r = ny * W + nx; if (lab[r] < 0 && img[r * 4 + 3] >= 8) { lab[r] = id; st.push(r); } } }
+      sizes.push(n);
+    }
+    const main = sizes.indexOf(Math.max(...sizes));
+    for (let i = 0; i < N; i++) if (M.sparkle[i]) M.sparkle[i] = lab[i] >= 0 && lab[i] !== main ? 1 : 0;
+  }
 
   // dueño de cada píxel: de adelante hacia atrás
   const FRONT = ['sparkle', 'armL', 'earL', 'earR', 'head', 'armR', 'footL', 'footR', 'tail']; // body = resto
@@ -114,6 +166,24 @@ fs.mkdirSync(OUT, { recursive: true });
   }
   // orejas: solo lo que está dentro de la cabeza (las orejas son de la capucha)
   share.body = rest;
+  // Costuras: en la orilla entre dos piezas las dos son semitransparentes y se asoma el fondo. La de atrás se
+  // extiende unos píxeles por debajo de la de enfrente (opaca), así nunca queda una línea al moverlas.
+  const ORDER = [...FRONT, 'body'];
+  const owner = new Int8Array(N).fill(-1);
+  for (let i = 0; i < N; i++) { let best = -1, bv = 0.0; ORDER.forEach((k, j) => { const v = share[k][i]; if (v > bv) { bv = v; best = j; } }); owner[i] = best; }
+  const BAND = 4;
+  const under = {};
+  for (const [j, k] of ORDER.entries()) {
+    const near = new Uint8Array(N);
+    for (let i = 0; i < N; i++) if (share[k][i] > 0.5) near[i] = 1;
+    // dilatar (separable, cuadrado)
+    const t = new Uint8Array(N), d = new Uint8Array(N);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let v = 0; for (let q = -BAND; q <= BAND && !v; q++) { const xx = x + q; if (xx >= 0 && xx < W && near[y * W + xx]) v = 1; } t[y * W + x] = v; }
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { let v = 0; for (let q = -BAND; q <= BAND && !v; q++) { const yy = y + q; if (yy >= 0 && yy < H && t[yy * W + x]) v = 1; } d[y * W + x] = v; }
+    const u = new Float32Array(N);
+    for (let i = 0; i < N; i++) if (d[i] && owner[i] >= 0 && owner[i] < j && hole[i] < 0.05) u[i] = 1; // solo debajo de piezas de enfrente, nunca en el hueco de la cola
+    under[k] = u;
+  }
 
   // ---------- 4) Lo que queda detrás de cada parte se rellena en la capa de atrás ----------
   const EXT = {
@@ -128,7 +198,9 @@ fs.mkdirSync(OUT, { recursive: true });
     tail: [poly([[120, 490], [200, 490], [200, 580], [120, 580]])],
   };
   const layers = {};
-  async function makeLayer(name, own, extShapes) {
+  async function makeLayer(name, own0, extShapes) {
+    const own = own0.map((v, i) => Math.max(v, under[name] ? under[name][i] : 0));
+    if (name === 'body') for (let i = 0; i < N; i++) if (hole[i] > 0.3) own[i] = 0; // el hueco de la cola es fondo
     const known = own.map((v, i) => v * (img[i * 4 + 3] / 255));
     let ext = new Float32Array(N);
     if (extShapes) {

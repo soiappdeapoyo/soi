@@ -10,9 +10,9 @@ export type RigLayer = 'tail' | 'body' | 'footL' | 'footR' | 'armR' | 'head' | '
 
 /** [x, y, ancho, alto] de cada capa. */
 export const RIG_BOXES: Record<RigLayer, [number, number, number, number]> = {
-  tail: [0, 328, 203, 255], footL: [138, 514, 126, 97], footR: [231, 554, 120, 86], armR: [366, 343, 66, 157],
-  earL: [19, 90, 129, 136], earR: [246, 0, 149, 114], armL: [109, 348, 165, 120], sparkle: [26, 45, 56, 73],
-  body: [57, 297, 356, 343], head: [48, 0, 384, 369], eyeL: [175, 229, 86, 80], eyeR: [308, 179, 84, 78],
+  tail: [0, 325, 203, 258], footL: [138, 514, 126, 97], footR: [228, 554, 123, 86], armR: [363, 339, 69, 161],
+  earL: [19, 81, 129, 145], earR: [246, 0, 149, 114], armL: [109, 348, 165, 120], sparkle: [26, 45, 52, 50],
+  body: [2, 297, 429, 343], head: [26, 0, 406, 372], eyeL: [175, 229, 86, 80], eyeR: [308, 179, 84, 78],
   // párpados: la piel de alrededor del ojo, rellenada del render (borde difuminado)
   lidL: [159, 223, 105, 90], lidR: [302, 169, 103, 91],
 };
