@@ -154,3 +154,43 @@ describe('Alma siente mientras escribes y habla con el volumen real', () => {
     expect(frame({ t: 1, mood: 'feliz', speaking: true, level: 1 }).mouthOpen).toBeGreaterThan(0.7);
   });
 });
+
+import { currentPerch, flySize, loopOffset, parsePerch, perchTarget, springStep, type Perch } from '@/lib/alma-flight';
+
+describe('Alma vuela por la landing', () => {
+  const sec = (top: number, h: number, side: 'left' | 'right' = 'right', line = 'x'): Perch => ({ rect: { top, bottom: top + h, left: 0, width: 800 }, side, line });
+  it('elige la sección que cruza el centro de la pantalla', () => {
+    const ps = [sec(-900, 600, 'left', 'a'), sec(-300, 700, 'right', 'b'), sec(400, 500, 'left', 'c')];
+    expect(currentPerch(ps, 800)?.line).toBe('b');
+    expect(currentPerch([sec(-900, 300, 'left', 'a')], 800)?.line).toBe('a');
+    expect(currentPerch([sec(900, 300)], 800)).toBeNull();
+  });
+  it('en el teléfono se posa en la esquina; en pantalla ancha, en el margen de la sección', () => {
+    const p = sec(200, 600, 'left');
+    const phone = perchTarget(p, 390, 844);
+    expect(phone).toEqual({ x: 390 - 68 - 12, y: 844 - 68 - 20, s: 68 });
+    const wide = perchTarget(p, 1600, 900);
+    expect(wide.x).toBeLessThan((1600 - 1024) / 2);
+    expect(wide.y).toBe(232);
+    expect(perchTarget(sec(-2000, 3000, 'right'), 1600, 900).y).toBe(84);
+    expect(flySize(1400)).toBe(92);
+  });
+  it('el resorte llega a su destino', () => {
+    let pos = { x: 0, y: 0, s: 50 }, vel = { x: 0, y: 0, s: 0 };
+    const target = { x: 300, y: -200, s: 90 };
+    for (let i = 0; i < 240; i++) ({ pos, vel } = springStep(pos, vel, target, 1 / 60));
+    expect(Math.abs(pos.x - 300)).toBeLessThan(1);
+    expect(Math.abs(pos.y + 200)).toBeLessThan(1);
+    expect(Math.abs(pos.s - 90)).toBeLessThan(0.5);
+  });
+  it('la vuelta empieza y termina en su lugar y sube a mitad', () => {
+    expect(loopOffset(0)).toEqual({ x: 0, y: 0 });
+    expect(loopOffset(1)).toEqual({ x: 0, y: 0 });
+    expect(loopOffset(0.5).y).toBeLessThan(-60);
+  });
+  it('lee el texto y el lado de cada sección', () => {
+    expect(parsePerch('Hola|left')).toEqual({ line: 'Hola', side: 'left' });
+    expect(parsePerch('Hola')).toEqual({ line: 'Hola', side: 'right' });
+    expect(parsePerch('')).toBeNull();
+  });
+});

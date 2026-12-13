@@ -85,13 +85,13 @@ export default async function LandingPage() {
         </div>
 
         {/* La animación «cómo funciona SOI», justo debajo del chat. */}
-        <div className="mx-auto flex max-w-5xl justify-center px-5 pb-16 sm:pb-20">
+        <div data-alma="Así funciona por dentro. Mira.|right" className="mx-auto flex max-w-5xl justify-center px-5 pb-16 sm:pb-20">
           <HowItWorksFilm script={FILM} tone="dark" trackAs="landing" />
         </div>
       </section>
 
       {/* ---------- Escucha primero (cómo se siente SOI) ---------- */}
-      <section className="bg-soi-sidebar py-16 sm:py-20" aria-labelledby="escucha">
+      <section data-alma="Yo sí te escucho, y me acuerdo de lo que me cuentas.|left" className="bg-soi-sidebar py-16 sm:py-20" aria-labelledby="escucha">
         <div className="mx-auto grid max-w-5xl items-center gap-10 px-5 sm:grid-cols-2">
           <div>
             <h2 id="escucha" className="text-balance text-3xl font-semibold tracking-tight sm:text-4xl">No es otro video. Tampoco otra app de tareas.</h2>
@@ -117,7 +117,7 @@ export default async function LandingPage() {
       </section>
 
       {/* ---------- Identidad (lo que queda después de los 7 días) ---------- */}
-      <section className="mx-auto max-w-3xl px-5 py-16 sm:py-20" aria-labelledby="identidad">
+      <section data-alma="Cada día que practicas, te muestro en quién te estás convirtiendo.|right" className="mx-auto max-w-3xl px-5 py-16 sm:py-20" aria-labelledby="identidad">
         <h2 id="identidad" className="text-balance text-3xl font-semibold tracking-tight sm:text-4xl">No coleccionas videos. Coleccionas evidencia.</h2>
         <p className="mt-3 text-pretty text-lg text-soi-muted">Cada día que practicas es una prueba de quién te estás convirtiendo. SOI te lo muestra.</p>
         <div className="mt-6 rounded-[20px] bg-soi-ink p-5 text-white" aria-hidden="true">
@@ -129,7 +129,7 @@ export default async function LandingPage() {
       </section>
 
       {/* ---------- Autoridad con fuentes ---------- */}
-      <section className="bg-soi-sidebar py-16" aria-labelledby="fuentes">
+      <section data-alma="Todo lo que te propongo sale de un libro, y te digo de cuál.|left" className="bg-soi-sidebar py-16" aria-labelledby="fuentes">
         <div className="mx-auto max-w-5xl px-5">
           <h2 id="fuentes" className="text-balance text-2xl font-semibold tracking-tight">Cada práctica cita su libro</h2>
           <p className="mt-2 text-soi-muted">Nada inventado: lo que enseñan en sus libros, convertido en algo que se practica.</p>
@@ -140,7 +140,7 @@ export default async function LandingPage() {
       </section>
 
       {/* ---------- Dudas ---------- */}
-      <section className="mx-auto max-w-3xl px-5 pb-16 sm:pb-20" aria-labelledby="faq">
+      <section data-alma="¿Te queda alguna duda? Tócame y me la cuentas.|right" className="mx-auto max-w-3xl px-5 pb-16 sm:pb-20" aria-labelledby="faq">
         <h2 id="faq" className="text-balance text-3xl font-semibold tracking-tight">Preguntas frecuentes</h2>
         <div className="mt-6 flex flex-col gap-2">
           {FAQ.map((f) => (
