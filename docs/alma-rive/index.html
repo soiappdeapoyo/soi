@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alma para Rive</title>
+<meta name="claude:search" content="Encargo de animación para convertir a Alma, una chica en traje de gatita de peluche, en un personaje vivo de Rive. Muestra sus nueve expresiones de referencia, las partes que hay que dibujar por separado, las poses por emoción, las formas de la boca y el contrato del state machine con sus entradas. Es un brief de animación de personaje, una hoja de modelo y especificación técnica.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#1a1320);--band:light-dark(#ffe3ea,#33202c);--soft:light-dark(#f6f0fb,#251a2c);--ink:light-dark(#2b1d2f,#f6ecf2);--muted:light-dark(#6d5a70,#c7b5c4);--acc:light-dark(#7444f0,#b69bff);--line:light-dark(#ecdff0,#3d2c42)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Nunito,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Fredoka,Nunito,sans-serif;font-weight:600;line-height:1.1;margin:0}
+h1{font-size:clamp(34px,5vw,52px)}h2{font-size:clamp(24px,3vw,32px);margin-bottom:14px}h3{font-size:19px;margin-bottom:6px}
+p{margin:0 0 12px;max-width:68ch}
+img{max-width:100%;display:block}
+.band{padding-block:clamp(28px,4vw,60px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1180px;margin:0 auto}
+.hero{background:var(--band)}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(20px,4vw,56px);align-items:center}
+.hero img{max-height:560px;margin-inline:auto}
+.lead{font-size:19px;margin-top:14px}
+.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:22px}
+.facts div{background:var(--bg);border-radius:16px;padding:12px 14px}
+.facts b{display:block;font-family:Fredoka,sans-serif;font-weight:500;font-size:20px}
+.facts span{color:var(--muted);font-size:14px}
+nav.scroll{display:flex;gap:8px;padding:12px max(5vw,16px);border-bottom:1px solid var(--line);white-space:nowrap}
+nav a{color:var(--ink);text-decoration:none;padding:8px 12px;border-radius:999px;background:var(--soft);font-weight:600;font-size:14px}
+nav a:focus-visible,button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.moods{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:12px}
+.moods figure{margin:0;background:var(--soft);border-radius:18px;padding:10px 8px 10px;text-align:center}
+.moods img{height:130px;width:100%;object-fit:contain}
+.moods figcaption{font-weight:700;margin-top:4px}.moods small{display:block;color:var(--muted);font-size:13px;line-height:1.35}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);align-items:start}
+.alt{background:var(--soft)}
+.parts{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.parts div{background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:14px 16px}
+.parts ul,.list{margin:0;padding-left:20px}.parts li,.list li{margin:3px 0}
+.tag{display:inline-block;font-size:13px;font-weight:700;color:var(--acc)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-family:Fredoka,sans-serif;font-weight:500}
+td:first-child{font-weight:700;white-space:nowrap}
+.mouths{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.mouths figure{margin:0;background:var(--soft);border-radius:16px;padding:12px;text-align:center}
+.mouths svg{width:100%;height:80px}.mouths figcaption{font-size:14px;font-weight:600}
+.code{position:relative;background:var(--soft);border-radius:16px;padding:16px;margin-top:12px}
+pre{margin:0;overflow-x:auto;font:14px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace}
+button{font:inherit;font-weight:700;border:0;border-radius:999px;padding:10px 16px;min-height:44px;background:var(--acc);color:#fff;cursor:pointer}
+.code button{position:absolute;top:10px;right:10px}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;counter-reset:s}
+.steps div{background:var(--bg);border-radius:16px;padding:14px 16px;border:1px solid var(--line)}
+.note{color:var(--muted);font-size:14px}
+@media(max-width:760px){.hero .wrap,.two{grid-template-columns:minmax(0,1fr)}.hero img{max-height:380px}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-weight:700}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<header class="band hero">
+  <div class="wrap">
+    <div>
+      <h1>Alma para Rive</h1>
+      <p class="lead">Alma es la cara de la IA de SOI, una app de bienestar en español. Buscamos un animador que la convierta en un personaje de Rive vivo, con cabeza, brazos, pies, cola, orejas, ojos, cejas y boca que se mueven. La IA la controla en tiempo real mediante un state machine.</p>
+      <p>La app ya genera todas las señales: la emoción que elige la IA, el volumen real de su voz, si la persona escribe, hacia dónde mirar y los gestos. Solo falta el personaje que las interprete.</p>
+      <div class="facts">
+        <div><b>1 archivo .riv</b><span>con el state machine «Alma» y sus entradas exactas</span></div>
+        <div><b>640 × 640</b><span>artboard transparente, origen en los pies</span></div>
+        <div><b>≤ 400 KB</b><span>se carga en teléfonos de gama media</span></div>
+        <div><b>60 fps</b><span>en Android de gama media, sin filtros animados</span></div>
+      </div>
+    </div>
+    <img src="hero.webp" alt="Alma de cuerpo entero: chica en traje de gatita de peluche rosa claro, ojos grandes, corazón violeta luminoso en el pecho, cola enroscada" width="432" height="640">
+  </div>
+</header>
+
+<nav class="scroll" aria-label="Secciones">
+  <a href="#referencia">Referencia</a><a href="#partes">Partes</a><a href="#emociones">Emociones</a><a href="#boca">Boca</a><a href="#entradas">Entradas</a><a href="#gestos">Gestos</a><a href="#tecnico">Técnico</a><a href="#entrega">Entrega</a>
+</nav>
+
+<section class="band" id="referencia">
+  <div class="wrap">
+    <h2>Así es Alma: nueve emociones</h2>
+    <p>Es un render 3D suave, como un muñeco de peluche: luz cálida, pelaje esponjoso y piel con rubor. La versión de Rive puede ser 2.5D pintada, pero tiene que reconocerse a primera vista como esta misma Alma: los mismos ojos enormes, la misma capucha de gatita con orejas rosas, el corazón violeta y las líneas de luz del traje.</p>
+    <div class="moods" id="moods"></div>
+  </div>
+</section>
+
+<section class="band alt" id="partes">
+  <div class="wrap two">
+    <div>
+      <h2>Por qué hace falta dibujarla de nuevo</h2>
+      <p>Hoy en la app Alma se mueve con piezas recortadas de un solo render (a la derecha, separadas, con su punto de giro en rojo). Funciona, pero tiene límites:</p>
+      <ul class="list">
+        <li>Lo que quedaba detrás de cada pieza se rellenó a mano (los bloques lisos), así que no puede girar mucho.</li>
+        <li>El brazo derecho está cortado en el borde de la imagen.</li>
+        <li>El brazo izquierdo apunta hacia la cámara y no puede subir más de 40° sin tapar la cara.</li>
+        <li>La cabeza no gira de lado y no hay manos abiertas ni dedos.</li>
+        <li>Boca y cejas están dibujadas encima por código.</li>
+      </ul>
+      <p class="note">Usa esta vista como guía de proporciones y puntos de giro. No es la calidad final.</p>
+    </div>
+    <img src="partes.webp" alt="Las piezas de Alma separadas: cabeza, orejas, ojos, cuerpo, brazos, pies y cola, con un punto rojo en cada pivote" width="732" height="940">
+  </div>
+</section>
+
+<section class="band">
+  <div class="wrap">
+    <h2>Partes a dibujar, cada una en su capa</h2>
+    <p>Regla de oro: pinta también lo que queda oculto detrás de cada parte (el cuello bajo la cabeza, el torso bajo los brazos, la capucha bajo las orejas), para que nada deje un hueco al moverse.</p>
+    <div class="parts" id="parts"></div>
+  </div>
+</section>
+
+<section class="band alt" id="emociones">
+  <div class="wrap">
+    <h2>Cada emoción es una pose de todo el cuerpo</h2>
+    <p>Que cada emoción se note aunque Alma mida 76 px en la pantalla: la silueta cambia, no solo la cara. Las transiciones entre emociones las resuelve el state machine (mezcla de 250–400 ms).</p>
+    <div class="scroll">
+      <table class="stack">
+        <thead><tr><th>Emoción (mood)</th><th>Cuerpo</th><th>Ojos y cejas</th><th>Boca</th><th>Movimiento propio</th></tr></thead>
+        <tbody id="poses"></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="boca">
+  <div class="wrap two">
+    <div>
+      <h2>La boca se mueve con el volumen de su voz</h2>
+      <p>La app analiza el audio y envía <code>level</code> (0–100) unas 60 veces por segundo mientras Alma habla. Con 0 la boca queda cerrada y con 100, abierta del todo. Necesitamos una mezcla continua (blend state) entre cerrada y abierta para cada forma de la emoción actual: sonrisa, neutra, triste y «o».</p>
+      <p>Opcional, para una segunda etapa: visemas A, E, I, O, U y M/B/P, por si después mandamos los fonemas.</p>
+    </div>
+    <div class="mouths" id="mouths"></div>
+  </div>
+</section>
+
+<section class="band alt" id="entradas">
+  <div class="wrap">
+    <h2>Entradas del state machine «Alma»</h2>
+    <p>Usa estos nombres exactos: la app los busca por nombre. Los números van de −100 a 100 o de 0 a 100 porque así los maneja Rive.</p>
+    <div class="scroll">
+      <table class="stack">
+        <thead><tr><th>Entrada</th><th>Tipo</th><th>Valores</th><th>Qué hace</th></tr></thead>
+        <tbody id="inputs"></tbody>
+      </table>
+    </div>
+    <div class="code">
+      <button type="button" id="copy">Copiar</button>
+      <pre id="contract"></pre>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="gestos">
+  <div class="wrap">
+    <h2>Gestos (triggers)</h2>
+    <p>Se disparan encima de la emoción actual y vuelven a ella al terminar. La IA elige muchos de ellos a mitad de una frase, así que deben poder empezar en cualquier momento.</p>
+    <div class="scroll">
+      <table class="stack">
+        <thead><tr><th>Trigger</th><th>Duración</th><th>Qué se ve</th></tr></thead>
+        <tbody id="gestures"></tbody>
+      </table>
+    </div>
+    <h3 style="margin-top:26px">Siempre viva, aunque no pase nada</h3>
+    <ul class="list">
+      <li>Respira (el pecho se infla un 1–2 %) y flota un poco, con los pies colgando y balanceándose.</li>
+      <li>La cola se mueve lento y las orejas dan un tirón de vez en cuando.</li>
+      <li>Parpadea por su cuenta cada 2.5–5.5 s, a veces dos veces seguidas. Si no hay <code>lookX</code>/<code>lookY</code>, la mirada da saltitos.</li>
+      <li>Con <code>reducedMotion</code> = true queda quieta, mostrando la expresión de su emoción, sin movimiento continuo.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="band alt" id="tecnico">
+  <div class="wrap two">
+    <div>
+      <h2>Requisitos técnicos</h2>
+      <ul class="list">
+        <li>Artboard de 640 × 640, fondo transparente, Alma centrada y con los pies cerca del borde inferior (deja aire arriba para los saltos).</li>
+        <li>Archivo ≤ 400 KB. Imágenes embebidas en WebP, o vector donde convenga (ojos, boca y cejas en vector se ven nítidos a cualquier tamaño).</li>
+        <li>60 fps en un Android de gama media. Sin desenfoques ni modos de mezcla animados.</li>
+        <li>Se ve desde 56 px (Ajustes) hasta 150 px (celebración). A 76 px los gestos tienen que leerse.</li>
+        <li>Un solo state machine llamado «Alma», con la animación de reposo por defecto.</li>
+        <li>Nada de texto dentro del archivo.</li>
+      </ul>
+    </div>
+    <div>
+      <h2>Cómo lo usa la app</h2>
+      <div class="steps">
+        <div><h3>La IA siente</h3><p>Cada respuesta trae marcas invisibles con su emoción y su gesto, por ejemplo triste + acercarse. La app las convierte en <code>mood</code> y en un trigger.</p></div>
+        <div><h3>La voz suena</h3><p>Al tocar «Escuchar» o al sonar una nota de voz, la app envía <code>speaking</code> y <code>level</code> en cada cuadro.</p></div>
+        <div><h3>La persona escribe</h3><p><code>listening</code> y <code>nod</code> con cada letra. Si escribe «ansiedad», la emoción cambia antes de enviar.</p></div>
+        <div><h3>La mira</h3><p><code>lookX</code>/<code>lookY</code> siguen el dedo o el cursor.</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="entrega">
+  <div class="wrap">
+    <h2>Qué entregar</h2>
+    <div class="parts">
+      <div><span class="tag">Archivo</span><ul><li>Alma.riv, exportado.</li><li>El archivo fuente de Rive, para poder ajustarlo después.</li><li>Las capas de origen en PNG con fondo transparente.</li></ul></div>
+      <div><span class="tag">Prueba</span><ul><li>Un video corto (MP4) con cada emoción, cada gesto y la boca siguiendo un audio de prueba.</li><li>La lista final de entradas, si cambia algo.</li></ul></div>
+      <div><span class="tag">Primero</span><ul><li>Antes de animar todo: la cabeza con ojos, parpadeo, boca con <code>level</code> y dos emociones, para validar el estilo a tamaño real.</li></ul></div>
+    </div>
+    <p class="note" style="margin-top:18px">Plazo y presupuesto por acordar. Las imágenes de referencia son del diseño original de Alma.</p>
+  </div>
+</section>
+
+<script>
+{
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const moods = [
+  ['feliz', 'Saludo, conversación', 0], ['tranquila', 'Ansiedad o crisis: corregula', 1], ['coqueta', 'Humor, juego (tierno, nunca romántico)', 2],
+  ['emocionada', 'Logros, celebrar', 3], ['pensativa', 'Dudas, mientras piensa', 4], ['triste', 'Acompaña un dolor', 5],
+  ['motivada', 'Propone una práctica', 6], ['agradecida', 'Le dan las gracias', 7], ['preocupada', 'Algo le inquieta a la persona', 8],
+];
+document.getElementById('moods').innerHTML = moods.map(([m, d, n]) =>
+  `<figure><img src="${m}.webp" alt="Alma ${m}" loading="lazy" width="200" height="200"><figcaption>${m} · ${n}</figcaption><small>${esc(d)}</small></figure>`).join('');
+
+const parts = [
+  ['Cabeza', ['Cara (piel) con nariz', 'Capucha: parte de atrás y borde esponjoso del frente, separados', 'Orejas izquierda y derecha, con su base oculta en la capucha', 'Giro de cabeza: ±15° de inclinación y un poco de giro a cada lado (parallax)']],
+  ['Ojos (cada uno)', ['Blanco del ojo', 'Iris con pupila, que se mueve sola para mirar', 'Brillos aparte (se quedan quietos o se mueven menos)', 'Párpado superior e inferior', 'Pestañas', 'Cerrado sonriendo (^^) y guiño']],
+  ['Cejas', ['Izquierda y derecha, con huesos o puntos para subir, bajar y fruncir', 'Triste y preocupada: sube el extremo interior', 'Decidida: baja el extremo interior']],
+  ['Boca', ['Cerrada: sonrisa, neutra y triste', 'Abierta: labio, interior oscuro, dientes de arriba y lengua', 'Forma «o»', 'Mezcla continua con level']],
+  ['Mejillas y luces', ['Rubor encima de la piel (se intensifica)', 'Corazón del pecho luminoso, en su propia capa', 'Líneas de luz del traje, para que pulsen al hablar', 'Destellos junto a la cabeza']],
+  ['Brazos (los dos completos)', ['Hombro, brazo, antebrazo y mano', 'Manos: puño, mano abierta, saludo, mano en la barbilla y manos al pecho', 'Pueden subir por encima de la cabeza sin taparse la cara', 'El derecho completo (hoy está cortado)']],
+  ['Piernas y cola', ['Piernas con pies de peluche, colgando', 'Rodillas que se doblan al saltar', 'Cola en 4 segmentos (huesos) para moverse en ola']],
+  ['Torso', ['Torso con el traje, que se infla al respirar', 'Cuello completo bajo la cabeza', 'Sombra suave en el piso (aparte), que se encoge al saltar']],
+];
+document.getElementById('parts').innerHTML = parts.map(([t, l]) => `<div><h3>${esc(t)}</h3><ul>${l.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>`).join('');
+
+const poses = [
+  ['feliz', 'Brazos sueltos, un poco abiertos', 'Ojos abiertos; a veces sonríen (^^)', 'Sonrisa abierta pequeña', 'Flota despacio y se mece'],
+  ['tranquila', 'Brazos abajo, cabeza un poco ladeada', 'Ojos entrecerrados, cejas relajadas', 'Sonrisa cerrada suave', 'Respira lento y profundo; el corazón brilla'],
+  ['coqueta', 'Cabeza ladeada, un brazo arriba', 'Guiño cada pocos segundos, rubor', 'Sonrisa amplia', 'Se mece de lado'],
+  ['emocionada', 'Brazos arriba, orejas paradas', 'Ojos que sonríen, cejas arriba, rubor', 'Muy abierta', 'Rebota rápido; destellos y corazón al máximo'],
+  ['pensativa', 'Mano en la barbilla, cabeza ladeada', 'Mira arriba a un lado; una ceja sube', 'Pequeña, de lado', 'Lenta; la mirada va y viene'],
+  ['triste', 'Hombros y brazos caídos, cabeza abajo, orejas caídas', 'Párpados a medias, cejas arriba por dentro, mira abajo', 'Curva hacia abajo', 'Muy lenta; la cola baja'],
+  ['motivada', 'Puño arriba que golpea el aire', 'Cejas abajo por dentro (decidida)', 'Sonrisa con energía', 'Rebote firme'],
+  ['agradecida', 'Manos al pecho', 'Ojos cerrados sonriendo (^^), rubor', 'Sonrisa cerrada', 'Asiente despacio; el corazón brilla'],
+  ['preocupada', 'Brazos hacia el cuerpo, se encoge un poco, orejas atrás', 'Cejas arriba por dentro, mirada a un lado', 'Pequeña, entreabierta', 'Un temblor leve'],
+];
+document.getElementById('poses').innerHTML = poses.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('');
+
+const mouth = (d, fill, extra = '') => `<svg viewBox="-40 -30 80 60" aria-hidden="true">${fill ? `<path d="${d}" fill="#7c1f2c" stroke="#6a1a25" stroke-width="1.2"/>${extra}` : `<path d="${d}" fill="none" stroke="#7a2e33" stroke-width="3" stroke-linecap="round"/>`}</svg>`;
+const mouths = [
+  ['Cerrada, sonrisa', mouth('M-20 -4 Q0 8 20 -4')], ['Cerrada, triste', mouth('M-18 6 Q0 -6 18 6')],
+  ['Abierta, sonrisa', mouth('M-20 -6 Q0 -2 20 -6 Q0 34 -20 -6 Z', true, '<ellipse cx="2" cy="12" rx="11" ry="5.5" fill="#e5717f"/><rect x="-14" y="-7" width="28" height="3.6" fill="#fff4f0"/>')],
+  ['Forma «o»', mouth('M-9 -2 Q0 -6 9 -2 Q0 22 -9 -2 Z', true)],
+];
+document.getElementById('mouths').innerHTML = mouths.map(([t, s]) => `<figure>${s}<figcaption>${esc(t)}</figcaption></figure>`).join('');
+
+const inputs = [
+  ['mood', 'Number', '0–8', 'Emoción: 0 feliz, 1 tranquila, 2 coqueta, 3 emocionada, 4 pensativa, 5 triste, 6 motivada, 7 agradecida, 8 preocupada'],
+  ['speaking', 'Boolean', 'true / false', 'Suena su voz: la boca sigue a level'],
+  ['level', 'Number', '0–100', 'Volumen de la voz en este instante (0 = boca cerrada)'],
+  ['talking', 'Boolean', 'true / false', 'Escribe su respuesta sin voz: la boca se mueve más suave'],
+  ['listening', 'Boolean', 'true / false', 'La persona escribe: se inclina hacia el texto, orejas paradas'],
+  ['listenSide', 'Number', '−100 / 100', 'Hacia qué lado está lo que escribe la persona'],
+  ['thinking', 'Boolean', 'true / false', 'Espera la respuesta: mira arriba, mano a la barbilla'],
+  ['lookX', 'Number', '−100–100', 'Mirada horizontal (sigue el dedo o el cursor)'],
+  ['lookY', 'Number', '−100–100', 'Mirada vertical'],
+  ['blush', 'Number', '0–100', 'Rubor extra'],
+  ['reducedMotion', 'Boolean', 'true / false', 'Quieta, sin movimiento continuo'],
+];
+document.getElementById('inputs').innerHTML = inputs.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('');
+
+const gestures = [
+  ['hop', '0.6 s', 'Saltito; las rodillas se doblan al caer'], ['celebrate', '1.3 s', 'Dos saltos, brazos arriba, ojos que sonríen, destellos'],
+  ['giggle', '0.75 s', 'Se ríe: ojos ^^, se sacude, rubor'], ['wave', '1.7 s', 'Saluda con la mano abierta'],
+  ['breathe', '4.2 s', 'Respira contigo: se infla lento y suelta, ojos entrecerrados'], ['closer', '1.4 s', 'Se acerca a la pantalla (crece un poco) para acompañar'],
+  ['nod', '0.3 s', 'Asiente cortito («ajá») mientras la persona escribe'], ['sent', '0.5 s', 'Saltito de «¡recibido!» al enviar'],
+  ['glanceLeft', '0.9 s', 'Mira y gira la cabeza a la izquierda'], ['glanceRight', '0.9 s', 'Mira y gira la cabeza a la derecha'],
+];
+document.getElementById('gestures').innerHTML = gestures.map((r) => `<tr>${r.map((c) => `<td>${esc(c)}</td>`).join('')}</tr>`).join('');
+
+const contract = `State machine: "Alma"
+Inputs:
+${inputs.map(([n, t, v]) => `  ${n.padEnd(14)} ${t.padEnd(8)} ${v}`).join('\n')}
+Triggers:
+${gestures.map(([n, d]) => `  ${n.padEnd(14)} ${d}`).join('\n')}`;
+document.getElementById('contract').textContent = contract;
+document.getElementById('copy').addEventListener('click', async (e) => {
+  try { await navigator.clipboard.writeText(contract); e.target.textContent = 'Copiado'; } catch { e.target.textContent = 'No se pudo copiar'; }
+  setTimeout(() => { e.target.textContent = 'Copiar'; }, 1800);
+});
+}
+</script>
+</body>
+</html>
