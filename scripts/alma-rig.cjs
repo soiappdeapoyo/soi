@@ -176,6 +176,27 @@ fs.mkdirSync(OUT, { recursive: true });
     layers[k] = out;
   }
 
+  // ---------- 6b) Párpados: piel real (el ojo y sus pestañas de la orilla rellenados con la piel de alrededor) ----------
+  // El borde se difumina para fundirse con la cara; la línea del párpado y las pestañas se dibujan en vivo encima.
+  const LIDS = {
+    lidL: { rim: [216, 268, 39, 36], fringe: [[164, 246], [192, 244], [196, 304], [170, 306]] },
+    lidR: { rim: [349, 216, 38, 35], fringe: [[368, 176], [398, 174], [400, 222], [372, 224]] },
+  };
+  for (const [k, l] of Object.entries(LIDS)) {
+    const [cx, cy, rx, ry] = l.rim;
+    const hole = await raster(ell(cx, cy, rx + 3, ry + 3) + poly(l.fringe), 0.8);
+    const known = new Float32Array(N);
+    const head = layers.head;
+    for (let i = 0; i < N; i++) known[i] = (head[i * 4 + 3] / 255) * (1 - Math.min(1, hole[i] * 1.5));
+    const keep = img.slice(); for (let i = 0; i < N * 4; i++) img[i] = head[i];
+    const col = fill(known);
+    for (let i = 0; i < N * 4; i++) img[i] = keep[i];
+    const alpha = await raster(ell(cx, cy, rx + 4, ry + 4) + poly(l.fringe), 2.4);
+    const out = new Float32Array(N * 4);
+    for (let i = 0; i < N; i++) { if (alpha[i] < 0.01) continue; for (let c = 0; c < 3; c++) out[i * 4 + c] = col[i * 3 + c]; out[i * 4 + 3] = 255 * Math.min(1, alpha[i] * 1.15); }
+    layers[k] = out;
+  }
+
   // ---------- 7) Exportar cada capa recortada a su caja ----------
   const manifest = {};
   for (const [k, buf] of Object.entries(layers)) {

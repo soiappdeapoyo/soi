@@ -201,32 +201,50 @@ export function blinkAmount(sinceMs: number, double: boolean): number {
 /* ---------- Geometría de la cara ---------- */
 const f1 = (n: number) => Math.round(n * 10) / 10;
 
-/** Párpado de arriba (cubre desde arriba hasta su borde) y la línea de pestañas. */
-export function lidPaths(rim: readonly [number, number, number, number], open: number, arch: number) {
+/**
+ * Párpado de arriba: `lid` recorta la piel (de arriba hasta su borde), `lash` es la línea del párpado y
+ * `flick` las pestañas de la orilla, que bajan con él (las del render quedan tapadas por la piel).
+ * `outer`: −1 si las pestañas salen hacia la izquierda, 1 hacia la derecha.
+ */
+export function lidPaths(rim: readonly [number, number, number, number], open: number, arch: number, outer: number = -1) {
   const [cx, cy, rx, ry] = rim;
   const c = 1 - Math.max(0, Math.min(1, open));
-  const top = cy - ry - 3, L = cx - rx - 4, R = cx + rx + 4;
-  if (c < 0.02) return { lid: '', lash: '' };
+  const top = cy - ry - 30, L = cx - rx - 30, R = cx + rx + 30;
+  if (c < 0.02) return { lid: '', lash: '', flick: '' };
+  const flicks = (x: number, y: number, k: number) => {
+    // dos o tres pestañas cortas en la esquina de afuera, que crecen al cerrar
+    const o = outer, s = 4 + 5 * k;
+    // dos pestañas que salen hacia afuera y un poco hacia abajo, con una curva suave
+    return `M${f1(x)} ${f1(y)} q${f1(o * s * 0.6)} ${f1(s * 0.05)} ${f1(o * s)} ${f1(s * 0.45)} M${f1(x - o * 5)} ${f1(y + 2)} q${f1(o * s * 0.4)} ${f1(s * 0.3)} ${f1(o * s * 0.6)} ${f1(s * 0.8)}`;
+  };
   if (arch >= 0.5 && c > 0.6) {
-    // cerrado sonriendo: tapa todo el ojo y dibuja la curva ^
-    const ay = cy + ry * 0.2;
+    // cerrado sonriendo: la piel tapa todo el ojo y la línea es una curva ^
+    const ay = cy + ry * 0.2, ex = cx + outer * rx * 0.86;
     return {
-      lid: `M${L} ${top} H${R} V${cy + ry + 4} H${L} Z`,
-      lash: `M${f1(cx - rx * 0.82)} ${f1(ay)} Q${cx} ${f1(cy - ry * 0.75)} ${f1(cx + rx * 0.82)} ${f1(ay)}`,
+      lid: `M${L} ${top} H${R} V${cy + ry + 30} H${L} Z`,
+      lash: `M${f1(cx - rx * 0.86)} ${f1(ay)} Q${cx} ${f1(cy - ry * 0.75)} ${f1(cx + rx * 0.86)} ${f1(ay)}`,
+      flick: flicks(ex, ay, 1),
     };
   }
-  const ye = top + c * (cy + ry * 0.28 - top);
+  const ye = cy - ry - 2 + c * (ry * 1.28 + 2);
   const bulge = ry * 0.42 * (1 - c * 0.35);
-  const edge = `M${L} ${f1(ye)} Q${cx} ${f1(ye + 2 * bulge)} ${R} ${f1(ye)}`;
-  return { lid: `M${L} ${top} H${R} V${f1(ye)} Q${cx} ${f1(ye + 2 * bulge)} ${L} ${f1(ye)} Z`, lash: c > 0.12 ? edge : '' };
+  const ctrl = ye + 2 * bulge;
+  // puntos del borde (curva cuadrática) en las esquinas del ojo
+  const at = (u: number) => { const x0 = cx - rx - 4, x2 = cx + rx + 4; const t = u; return [x0 * (1 - t) ** 2 + 2 * cx * t * (1 - t) + x2 * t * t, ye * (1 - t) ** 2 + 2 * ctrl * t * (1 - t) + ye * t * t] as const; };
+  const [fx, fy] = at(outer < 0 ? 0.1 : 0.9);
+  return {
+    lid: `M${L} ${top} H${R} V${f1(ye)} H${f1(cx + rx + 4)} Q${cx} ${f1(ctrl)} ${f1(cx - rx - 4)} ${f1(ye)} H${L} Z`,
+    lash: c > 0.12 ? `M${f1(cx - rx - 4)} ${f1(ye)} Q${cx} ${f1(ctrl)} ${f1(cx + rx + 4)} ${f1(ye)}` : '',
+    flick: c > 0.45 ? flicks(fx, fy, (c - 0.45) / 0.55) : '',
+  };
 }
 
 /** Párpado de abajo (sube al sonreír). */
 export function lowLidPath(rim: readonly [number, number, number, number], low: number) {
   if (low < 0.02) return '';
   const [cx, cy, rx, ry] = rim;
-  const bottom = cy + ry + 4, L = cx - rx - 4, R = cx + rx + 4;
-  const yl = bottom - low * ry * 0.9;
+  const bottom = cy + ry + 30, L = cx - rx - 30, R = cx + rx + 30;
+  const yl = cy + ry + 3 - low * ry * 0.9;
   return `M${L} ${bottom} H${R} V${f1(yl)} Q${cx} ${f1(yl - ry * 0.5)} ${L} ${f1(yl)} Z`;
 }
 

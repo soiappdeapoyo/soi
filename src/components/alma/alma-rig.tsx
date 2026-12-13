@@ -21,7 +21,7 @@ const KEYS = Object.keys(NEUTRAL) as (keyof Pose)[];
 const PAD = (640 - RIG_W) / 2; // la caja es cuadrada: Alma queda centrada
 
 const img = (k: RigLayer) => `/alma/rig/${k}.webp`;
-const LAYERS: RigLayer[] = ['tail', 'body', 'footL', 'footR', 'armR', 'head', 'eyeL', 'eyeR', 'earL', 'earR', 'armL', 'sparkle'];
+const LAYERS: RigLayer[] = ['tail', 'body', 'footL', 'footR', 'armR', 'head', 'eyeL', 'eyeR', 'lidL', 'lidR', 'earL', 'earR', 'armL', 'sparkle'];
 const rot = (a: number, [x, y]: readonly [number, number] | readonly number[]) => `rotate(${a.toFixed(2)} ${x} ${y})`;
 
 /**
@@ -93,10 +93,12 @@ export function AlmaRig({ mood, talking, speaking, listening, thinking, listenSi
       G.gazeL?.setAttribute('transform', gaze); G.gazeR?.setAttribute('transform', gaze);
       for (const side of ['L', 'R'] as const) {
         const e = RIG_EYES[side];
-        const lid = lidPaths(e.rim, side === 'L' ? p.openL : p.openR, p.arch);
-        G[`lid${side}`]?.setAttribute('d', lid.lid);
+        const lid = lidPaths(e.rim, side === 'L' ? p.openL : p.openR, p.arch, e.outer);
+        const low = lowLidPath(e.rim, p.low);
+        G[`lid${side}`]?.setAttribute('d', [lid.lid, low].filter(Boolean).join(' ') || 'M0 0');
         G[`lash${side}`]?.setAttribute('d', lid.lash);
-        G[`low${side}`]?.setAttribute('d', lowLidPath(e.rim, p.low));
+        G[`lashS${side}`]?.setAttribute('d', lid.lash);
+        G[`flick${side}`]?.setAttribute('d', lid.flick);
       }
       G.browL?.setAttribute('d', browPath(RIG_BROWS.L, p.browL, p.browIn));
       G.browR?.setAttribute('d', browPath(RIG_BROWS.R, p.browR, p.browIn));
@@ -153,16 +155,17 @@ export function AlmaRig({ mood, talking, speaking, listening, thinking, listenSi
     return (
       <g>
         <clipPath id={`${uid}o${side}`}><ellipse cx={ox} cy={oy} rx={orx} ry={ory} /></clipPath>
-        <clipPath id={`${uid}r${side}`}><ellipse cx={cx} cy={cy} rx={rx + 1} ry={ry + 1} /></clipPath>
-        <linearGradient id={`${uid}s${side}`} gradientUnits="userSpaceOnUse" x1="0" y1={cy - ry} x2="0" y2={cy + ry}>
-          <stop offset="0" stopColor={e.skinTop} /><stop offset="1" stopColor={e.skinBottom} />
-        </linearGradient>
+        <clipPath id={`${uid}r${side}`}><ellipse cx={cx} cy={cy} rx={rx + 2} ry={ry + 2} /></clipPath>
+        {/* El párpado es piel de verdad (del render), recortada por su borde: arriba al parpadear, abajo al sonreír. */}
+        <clipPath id={`${uid}l${side}`}><path ref={set(`lid${side}`)} d="M0 0" /></clipPath>
         <g clipPath={`url(#${uid}o${side})`}><g ref={set(`gaze${side}`)}>{im(side === 'L' ? 'eyeL' : 'eyeR')}</g></g>
+        <g clipPath={`url(#${uid}l${side})`}>{im(side === 'L' ? 'lidL' : 'lidR')}</g>
         <g clipPath={`url(#${uid}r${side})`}>
-          <path ref={set(`low${side}`)} fill={`url(#${uid}s${side})`} />
-          <path ref={set(`lid${side}`)} fill={`url(#${uid}s${side})`} />
-          <path ref={set(`lash${side}`)} fill="none" stroke="#2f1c19" strokeWidth="3.6" strokeLinecap="round" />
+          {/* sombra suave del párpado sobre el ojo y la línea de pestañas */}
+          <path ref={set(`lashS${side}`)} fill="none" stroke="#5a2e2a" strokeOpacity="0.18" strokeWidth="9" strokeLinecap="round" />
+          <path ref={set(`lash${side}`)} fill="none" stroke="#2f1c19" strokeWidth="3.4" strokeLinecap="round" />
         </g>
+        <path ref={set(`flick${side}`)} fill="none" stroke="#2f1c19" strokeWidth="2.4" strokeLinecap="round" />
       </g>
     );
   };

@@ -6,13 +6,15 @@
 export const RIG_W = 432;
 export const RIG_H = 640;
 
-export type RigLayer = 'tail' | 'body' | 'footL' | 'footR' | 'armR' | 'head' | 'eyeL' | 'eyeR' | 'earL' | 'earR' | 'armL' | 'sparkle';
+export type RigLayer = 'tail' | 'body' | 'footL' | 'footR' | 'armR' | 'head' | 'eyeL' | 'eyeR' | 'lidL' | 'lidR' | 'earL' | 'earR' | 'armL' | 'sparkle';
 
 /** [x, y, ancho, alto] de cada capa. */
 export const RIG_BOXES: Record<RigLayer, [number, number, number, number]> = {
   tail: [0, 328, 203, 255], footL: [138, 514, 126, 97], footR: [231, 554, 120, 86], armR: [366, 343, 66, 157],
   earL: [19, 90, 129, 136], earR: [246, 0, 149, 114], armL: [109, 348, 165, 120], sparkle: [26, 45, 56, 73],
   body: [57, 297, 356, 343], head: [48, 0, 384, 369], eyeL: [175, 229, 86, 80], eyeR: [308, 179, 84, 78],
+  // párpados: la piel de alrededor del ojo, rellenada del render (borde difuminado)
+  lidL: [159, 223, 105, 90], lidR: [302, 169, 103, 91],
 };
 
 /** Dónde gira cada parte (hombro, cuello, tobillo, base de la cola y de cada oreja). */
@@ -21,10 +23,10 @@ export const RIG_PIVOTS = {
   footL: [205, 535], footR: [290, 575], tail: [158, 535], earL: [118, 178], earR: [318, 100], sparkle: [45, 80],
 } as const;
 
-/** Los ojos: la abertura (por donde se mueve la mirada) y el contorno (lo que tapa el párpado). */
+/** Los ojos: la abertura (por donde se mueve la mirada), el contorno (lo que tapa el párpado) y hacia dónde salen las pestañas. */
 export const RIG_EYES = {
-  L: { open: [218, 269, 32, 29], rim: [216, 268, 39, 36], skinTop: '#e9ad9f', skinBottom: '#f0a39f', lash: 'left' },
-  R: { open: [350, 218, 31, 28], rim: [349, 216, 38, 35], skinTop: '#f2b8a6', skinBottom: '#f9b2aa', lash: 'right' },
+  L: { open: [218, 269, 32, 29], rim: [216, 268, 39, 36], outer: -1 },
+  R: { open: [350, 218, 31, 28], rim: [349, 216, 38, 35], outer: 1 },
 } as const;
 
 /** Cejas: extremo de afuera, de adentro y el punto de control del arco. */
