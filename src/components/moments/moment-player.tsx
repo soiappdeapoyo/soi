@@ -1,6 +1,7 @@
 'use client';
 
 import { Alma } from '@/components/alma/alma';
+import { almaReact, almaSet } from '@/lib/alma-store';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -333,6 +334,8 @@ export function MomentPlayer({ moment, blocks, locked, challenge, ttsAllowed, vo
     setVictories(json.victories ?? []);
     setFirstMoment(Boolean(json.first));
     setPhase('done');
+    // Alma se queda contenta contigo al salir del Moment.
+    almaSet({ mood: 'emocionada' }); almaReact('celebrate');
   }
 
   async function improve() {

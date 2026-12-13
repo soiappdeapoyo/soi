@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { almaMood } from '@/lib/alma';
+import { almaHiddenOn, almaMood, snapAlma } from '@/lib/alma';
 
 describe('almaMood', () => {
   it('saluda feliz al abrir el chat', () => {
@@ -35,5 +35,22 @@ describe('almaMood', () => {
   });
   it('se emociona al guardar una evidencia', () => {
     expect(almaMood({ userText: 'listo', tools: ['saveEvidence'] })).toBe('emocionada');
+  });
+});
+
+
+describe('Alma flotante', () => {
+  it('no flota en el reproductor de un Moment ni en el onboarding', () => {
+    expect(almaHiddenOn('/m/abc/play')).toBe(true);
+    expect(almaHiddenOn('/onboarding')).toBe(true);
+    expect(almaHiddenOn('/hoy')).toBe(false);
+    expect(almaHiddenOn('/m/abc')).toBe(false);
+    expect(almaHiddenOn('/chat')).toBe(false);
+  });
+  it('se pega al borde más cercano y no se sale de la pantalla', () => {
+    expect(snapAlma(50, 400, 76, 375, 800)).toEqual({ side: 'left', y: 362 });
+    expect(snapAlma(300, 790, 76, 375, 800).side).toBe('right');
+    expect(snapAlma(300, 790, 76, 375, 800).y).toBe(88);
+    expect(snapAlma(300, 5, 76, 375, 800).y).toBe(800 - 76 - 72);
   });
 });

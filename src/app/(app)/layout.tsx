@@ -12,6 +12,7 @@ import { Suspense } from 'react';
 import { ReminderListener } from '@/components/pwa/reminder-listener';
 import { WelcomeTour } from '@/components/onboarding/welcome-tour';
 import { FeedbackBubble } from '@/components/feedback/feedback-bubble';
+import { AlmaCompanion } from '@/components/alma/alma-companion';
 import { NotificationsSync } from '@/components/notifications/notification-bell';
 import { ensureRewardNotification, unreadNotifications } from '@/lib/notifications-server';
 import { rewardEligible } from '@/lib/trial-reward';
@@ -69,6 +70,8 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           {/* Introducción de bienvenida: la primera vez y desde Ajustes (?tour=1). */}
           <Suspense fallback={null}><WelcomeTour seenAt={profile?.tour_seen_at ?? null} /></Suspense>
           {/* Tu opinión: burbuja discreta; se abre sola una vez, cuando ya tiene opinión (después de la bienvenida). */}
+          {/* Alma, la cara de SOI: flota en toda la app con la emoción de la conversación. */}
+          <AlmaCompanion />
           <Suspense fallback={null}><FeedbackBubble canAutoPrompt={(licensePending || !profile?.feedback_prompted_at) && Boolean(profile?.tour_seen_at)} reward={rewardEligible(profile)} /></Suspense>
         </>
       )}

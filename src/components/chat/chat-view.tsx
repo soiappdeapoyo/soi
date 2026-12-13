@@ -12,6 +12,7 @@ import { buttonClass } from '@/components/ui/button';
 import { MessageBubble } from './message-bubble';
 import { Thinking } from './thinking';
 import { almaMood } from '@/lib/alma';
+import { almaSet } from '@/lib/alma-store';
 import { TOOL_STATUS } from '@/lib/thinking-phrases';
 import { track } from '@/components/providers/analytics';
 import { detectCrisis } from '@/lib/ai/crisis';
@@ -212,15 +213,20 @@ export function ChatView({ conversationId: initialId, initialMessages = [], agen
 
   const a = activeAgent && activeAgent !== 'crisis' ? AGENTS[activeAgent] : null;
 
-  // Alma: solo el último mensaje de SOI lleva su cara (los anteriores, su espacio). Su expresión sale de lo
-  // que contó la persona y de lo que hizo SOI (reglas, sin IA). Rebota mientras SOI escribe.
+  // Alma (flotante) siente la conversación: piensa mientras SOI piensa, habla mientras escribe, te escucha
+  // mientras escribes y, al terminar cada respuesta, pone la cara de lo que contaste (reglas, sin IA).
   const lastAssistant = [...messages].reverse().find((m) => m.role === 'assistant');
-  const almaFor = (m: (typeof messages)[number]) => {
-    if (m.role !== 'assistant' || m.id !== lastAssistant?.id || waiting) return null;
-    const isOpener = m.id === OPENER_ID && messages.length === 1;
-    const tools = m.parts.filter((p) => p.type.startsWith('tool-')).map((p) => p.type.slice('tool-'.length));
-    return { mood: almaMood({ userText: lastUserText, tools, opener: isOpener }), talking: status === 'streaming' && m.id === lastMsg?.id, hero: isOpener };
-  };
+  const speaking = status === 'streaming' && assistantText && !pendingToolPart;
+  useEffect(() => { almaSet({ thinking: waiting, talking: Boolean(speaking) }); }, [waiting, speaking]);
+  useEffect(() => { almaSet({ listening: input.trim().length > 0 }); }, [input]);
+  useEffect(() => {
+    if (status !== 'ready' && status !== 'error') return;
+    if (!lastAssistant) return;
+    const tools = lastAssistant.parts.filter((p) => p.type.startsWith('tool-')).map((p) => p.type.slice('tool-'.length));
+    const isOpener = lastAssistant.id === OPENER_ID && messages.length === 1;
+    almaSet({ mood: almaMood({ userText: lastUserText, tools, opener: isOpener }) });
+  }, [status, lastAssistant?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => almaSet({ thinking: false, talking: false, listening: false }), []);
 
   return (
     <div className="mx-auto flex h-[calc(100dvh-9rem-env(safe-area-inset-bottom))] max-w-2xl flex-col md:h-dvh">
@@ -235,7 +241,6 @@ export function ChatView({ conversationId: initialId, initialMessages = [], agen
           {messages.map((m) => (
             <MessageBubble
               key={m.id}
-              alma={almaFor(m)}
               message={m}
               voice={voices.has(m.id)}
               autoPlay={autoVoice === m.id}

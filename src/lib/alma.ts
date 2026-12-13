@@ -44,3 +44,41 @@ export function almaMood({ userText, tools = [], opener }: AlmaInput): AlmaMood 
   if (HELLO.test(t.trim())) return 'feliz';
   return 'feliz';
 }
+
+/* ---------- Alma flotante ---------- */
+
+export type AlmaEvent = 'hop' | 'celebrate' | 'giggle' | 'glance-left' | 'glance-right' | 'lean-up' | 'lean-down' | 'mood';
+
+/** Gesto con el que Alma entra a cada emoción (el movimiento en bucle vive en CSS: `.alma-m-<emoción>`). */
+export const MOOD_ENTRY: Record<AlmaMood, AlmaEvent> = {
+  feliz: 'hop', tranquila: 'mood', coqueta: 'giggle', emocionada: 'celebrate', pensativa: 'mood',
+  triste: 'mood', motivada: 'hop', agradecida: 'mood', preocupada: 'mood',
+};
+
+/** Lo que dice al tocarla, según cómo se siente. */
+export const ALMA_LINES: Record<AlmaMood, string> = {
+  feliz: '¡Aquí estoy! ¿Hablamos?',
+  tranquila: 'Respira. Aquí estoy contigo.',
+  coqueta: '¡Jiji! Me encontraste.',
+  emocionada: '¡Qué orgullo me das!',
+  pensativa: 'Sigo pensando en lo que me contaste.',
+  triste: 'Sigo aquí contigo.',
+  motivada: '¿Vamos por tu siguiente paso?',
+  agradecida: 'Gracias por estar aquí.',
+  preocupada: '¿Cómo sigues?',
+};
+
+/** Pantallas donde Alma no flota: el reproductor de un Moment (ahí manda la práctica) y los flujos de entrada. */
+export function almaHiddenOn(path: string): boolean {
+  if (/^\/m\/[^/]+\/play/.test(path)) return true;
+  return ['/onboarding', '/consentimiento'].some((p) => path === p || path.startsWith(`${p}/`));
+}
+
+export type AlmaPos = { side: 'left' | 'right'; y: number };
+
+/** Al soltarla: se pega al borde más cercano, sin salirse de la pantalla ni tapar la barra. */
+export function snapAlma(centerX: number, centerY: number, size: number, vw: number, vh: number, minY = 88): AlmaPos {
+  const side = centerX < vw / 2 ? 'left' : 'right';
+  const y = Math.round(vh - centerY - size / 2);
+  return { side, y: Math.max(minY, Math.min(y, vh - size - 72)) };
+}

@@ -56,6 +56,7 @@ export function Alma({ mood, size, talking, float, priority, className, fallback
         src={almaSrc(mood)}
         alt=""
         aria-hidden="true"
+        data-bare
         draggable={false}
         decoding="async"
         loading={priority ? 'eager' : 'lazy'}
