@@ -9,16 +9,27 @@ export type AlmaClipProps = { src: string };
  * Quita el verde croma de cada cuadro y lo escribe como transparencia apilada: arriba el color (con el verde
  * de las orillas quitado), abajo la transparencia en grises. La app junta las dos mitades con WebGL.
  */
+// el verde del fondo que pide el cuadro inicial (public/alma/clip-frame.jpg); los modelos lo respetan (≈ 1,180,62)
+const KEY = [0, 180, 62] as const;
+
 export function key(px: Uint8ClampedArray, out: Uint8ClampedArray, n: number) {
   for (let i = 0; i < n; i++) {
     const o = i * 4, r = px[o]!, g = px[o + 1]!, b = px[o + 2]!;
     const m = Math.max(r, b), dom = g - m;
-    // cuánto domina el verde: < 18 es Alma (nunca es verde), > 70 es fondo
-    const a = 1 - Math.max(0, Math.min(1, (dom - 18) / 52));
+    // cuánto domina el verde: < 18 es Alma (nunca es verde), > 70 es fondo; la orilla se afina un poco (^1.4)
+    const lin = 1 - Math.max(0, Math.min(1, (dom - 18) / 52));
+    const a = Math.pow(lin, 1.4);
     const A = Math.round(a * 255);
-    // sin derrame verde en las orillas (Alma no tiene verde: el verde de más es reflejo del fondo)
-    const gg = g > m ? m : g;
-    out[o] = a > 0.02 ? r : 0; out[o + 1] = a > 0.02 ? gg : 0; out[o + 2] = a > 0.02 ? b : 0; out[o + 3] = 255;
+    let R = 0, G = 0, B = 0;
+    if (a > 0.02) {
+      // en la orilla el pixel es Alma mezclada con el verde: se resta el verde (sin esto queda un contorno gris)
+      const k = 1 - lin;
+      R = (r - k * KEY[0]) / lin; G = (g - k * KEY[1]) / lin; B = (b - k * KEY[2]) / lin;
+      // sin derrame verde (Alma no tiene verde: el de más es reflejo del fondo)
+      const mm = Math.max(R, B); if (G > mm) G = mm;
+      R = Math.max(0, Math.min(255, R)); G = Math.max(0, Math.min(255, G)); B = Math.max(0, Math.min(255, B));
+    }
+    out[o] = R; out[o + 1] = G; out[o + 2] = B; out[o + 3] = 255;
     const q = (n + i) * 4;
     out[q] = A; out[q + 1] = A; out[q + 2] = A; out[q + 3] = 255;
   }

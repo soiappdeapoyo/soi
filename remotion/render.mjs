@@ -1,6 +1,6 @@
 // Procesa los microvideos elegidos en /panel/alma con Remotion → public/alma/clips/<clip>.mp4 + el manifiesto.
 //   0) Una vez: npm run alma:clips:install (Remotion vive aparte, en remotion/package.json)
-//   1) Bajar las tomas elegidas (necesita `supabase login`): npm run alma:clips:fetch
+//   1) Bajar las tomas elegidas, o la más reciente si no hay (necesita `supabase login`): npm run alma:clips:fetch
 //   2) Procesar lo que haya en tmp/alma-clips/raw/<clip>.mp4: npm run alma:clips
 // Opcional: REMOTION_BROWSER=<ruta a Chrome> si Remotion no puede bajar el suyo.
 import { execFileSync } from 'node:child_process';
@@ -17,11 +17,20 @@ const CLIPS = ['feliz', 'tranquila', 'coqueta', 'emocionada', 'pensativa', 'tris
 
 fs.mkdirSync(RAW, { recursive: true });
 if (process.argv.includes('--fetch')) {
+  // la toma elegida («Usar esta»); si no hay, la más reciente de ese clip
+  const sb = (args) => execFileSync('supabase', [...args, '--linked', '--experimental'], { stdio: 'pipe', cwd: ROOT }).toString();
+  const dir = (c) => `ss:///run-media/admin/alma/videos/${c}/`;
   for (const c of CLIPS) {
+    const dest = path.join(RAW, `${c}.mp4`);
+    let names = [];
+    try { names = JSON.parse(sb(['storage', 'ls', dir(c)]).match(/\{[\s\S]*\}/)?.[0] ?? '{}').paths ?? []; } catch { /* sin carpeta */ }
+    const takes = names.filter((n) => n.endsWith('.mp4') && n !== 'elegida.mp4').sort();
+    const pick = names.includes('elegida.mp4') ? 'elegida.mp4' : takes.at(-1);
+    if (!pick) { console.log('sin tomas:', c); continue; }
     try {
-      execFileSync('supabase', ['storage', 'cp', `ss:///run-media/admin/alma/videos/${c}/elegida.mp4`, path.join(RAW, `${c}.mp4`), '--linked', '--experimental'], { stdio: 'pipe', cwd: ROOT });
-      console.log('bajado', c);
-    } catch { console.log('sin toma elegida:', c); }
+      sb(['storage', 'cp', dir(c) + pick, dest]);
+      console.log('bajado', c, pick === 'elegida.mp4' ? '(elegida)' : `(${pick}, sin elegir)`);
+    } catch (e) { fs.rmSync(dest, { force: true }); console.log('no se pudo bajar', c, String(e.stderr ?? e).slice(0, 200)); }
   }
   process.exit(0);
 }
