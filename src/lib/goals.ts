@@ -202,3 +202,29 @@ export function defaultDueOn(today: string): string {
   const month = Number(today.slice(5, 7));
   return `${month >= 11 ? year + 1 : year}-12-31`;
 }
+
+// ---------------------------------------------------------------- temporada
+
+/**
+ * Temporada de metas: del 1 de noviembre al 31 de enero. Es cuando la gente quiere replantearse el año,
+ * y es la ventana en la que SOI abre la conversación hablando de la meta en vez de preguntar cómo llega.
+ */
+export function isGoalSeason(today: string): boolean {
+  const month = Number(today.slice(5, 7));
+  return month >= 11 || month === 1;
+}
+
+/** El año del que se habla en temporada: en noviembre y diciembre, el que entra; en enero, el que corre. */
+export function seasonYear(today: string): number {
+  return Number(defaultDueOn(today).slice(0, 4));
+}
+
+/** Una línea para Hoy y para las tarjetas: «18,000 de 24,000 pesos · vas al día · 462 por semana». */
+export function goalLine(goal: Pick<Goal, 'start_value' | 'current_value' | 'target_value' | 'starts_on' | 'due_on' | 'unit'>, today: string): string {
+  const unit = goal.unit?.trim() ? ` ${goal.unit.trim()}` : '';
+  const p = pace(goal, today);
+  const estado = p.status === 'adelantada' ? 'vas adelantada' : p.status === 'atrasada' ? 'vas atrasada' : 'vas al día';
+  const left = remaining(goal);
+  if (left === 0) return `${fmt(goal.target_value)}${unit} · lo lograste`;
+  return `${fmt(goal.current_value)} de ${fmt(goal.target_value)}${unit} · ${estado} · ${fmt(perWeek(goal, today))}${unit} esta semana`;
+}

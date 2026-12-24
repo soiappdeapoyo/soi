@@ -2,13 +2,15 @@ import { cache } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createAdminClient } from '@/lib/supabase/server';
 import { applyDelta, type Goal, type NewGoal } from '@/lib/goals';
-import type { ProposedAction } from '@/lib/goals-ai';
 
 /**
  * Metas: lectura con el cliente de la persona (la RLS de la 0051 solo le da SELECT de lo suyo) y
  * **toda escritura con el rol de servicio**, que es el único con permiso y el que valida y calcula cada
  * cifra. El cliente nunca manda un `current_value`: manda un avance y el servidor decide el resultado.
  */
+
+/** Una acción propuesta al crear la meta: en días desde hoy (el servidor pone la fecha). */
+export type GoalDraftAction = { title: string; detail?: string; in_days: number; time?: string; minutes?: number; amount?: number };
 
 export type GoalAction = {
   id: string; title: string; detail: string | null; due_on: string; time: string | null;
@@ -62,7 +64,7 @@ const addDays = (date: string, n: number) => {
  * tiene ya una activa: el índice único `goals_one_main_idx` no admite dos, y nunca se cierra la anterior
  * por nuestra cuenta.
  */
-export async function createGoal(userId: string, goal: NewGoal, actions: ProposedAction[], today: string): Promise<{ id: string } | null> {
+export async function createGoal(userId: string, goal: NewGoal, actions: GoalDraftAction[], today: string): Promise<{ id: string } | null> {
   const db = createAdminClient();
   const { count } = await db.from('goals').select('id', { count: 'exact', head: true })
     .eq('user_id', userId).eq('is_main', true).eq('status', 'active');
@@ -185,3 +187,11 @@ export async function undoCheckin(userId: string, checkinId: string): Promise<bo
     .eq('id', checkinId).eq('user_id', userId);
   return !error;
 }
+
+/** Todas sus metas activas, la principal primero: para que vea de un golpe qué tiene y qué sigue. */
+export const loadGoals = cache(async (supabase: SupabaseClient, userId: string): Promise<Goal[]> => {
+  const { data, error } = await supabase.from('goals').select(GOAL_COLS)
+    .eq('user_id', userId).eq('status', 'active')
+    .order('is_main', { ascending: false }).order('created_at', { ascending: false }).limit(10);
+  return error || !data ? [] : (data as Record<string, unknown>[]).map(toGoal);
+});

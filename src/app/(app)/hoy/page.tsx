@@ -19,12 +19,14 @@ import { ACTIONS } from '@/config/actions';
 import { recommendMoment } from '@/lib/moments/server';
 import { MODE_KINDS } from '@/lib/moments/recommend';
 import type { MomentFlow } from '@/lib/moments/types';
-import { cn, startOfTodayISO } from '@/lib/utils';
+import { cn, startOfTodayISO, todayISO } from '@/lib/utils';
 import { loadJourney } from '@/lib/journey-server';
 import { firstStepsProgress, nextStep } from '@/lib/journey';
 import { NextStepCard } from '@/components/today/next-step-card';
 import { ReturnSetup } from '@/components/pwa/return-setup';
 import { loadOsToday } from '@/lib/life-plan-server';
+import { loadMainGoal } from '@/lib/goals-server';
+import { goalLine, progress } from '@/lib/goals';
 import { loadChapterDue } from '@/lib/chapters-server';
 import { driftLine } from '@/lib/what-works';
 import { loadWhatWorks } from '@/lib/what-works-server';
@@ -51,12 +53,14 @@ export default async function HoyPage() {
   if (!user) redirect('/login');
   const { profile, access } = await getAccessMap(user.id);
   const tz = profile?.timezone ?? 'America/Mexico_City';
-  const [today, plan, north, journey, os] = await Promise.all([
+  const todayIso = todayISO(tz);
+  const [today, plan, north, journey, os, mainGoal] = await Promise.all([
     loadToday(supabase, user.id, profile, access.daily_ritual),
     loadDayPlan(supabase, user.id, tz),
     loadNorth(supabase, user.id, profile),
     loadJourney(supabase, user.id, access.routine_execution),
     loadOsToday(supabase, user.id, tz).catch(() => null),
+    loadMainGoal(supabase, user.id).then((r) => r.goal).catch(() => null),
   ]);
   const chapter = os?.hasMap ? await loadChapterDue(supabase, user.id, tz).catch(() => null) : null;
   // Hacia dónde va: el foco de esta semana (revisión), la meta a 90 días de su plan, su propósito o meta, o su identidad.
@@ -124,6 +128,21 @@ export default async function HoyPage() {
       ) : (
         <Link href="/chat?nueva=1&agent=napoleon_hill" className="press -mt-1 flex items-center gap-2 self-start text-sm text-soi-accent">
           <Compass className="h-4 w-4" aria-hidden="true" /> ¿Hacia dónde vas? Defínelo con SOI
+        </Link>
+      )}
+
+      {/* Su meta principal: una línea con lo que lleva y lo que le toca esta semana. No compite con la acción
+          del día (es delgada y sin botón grande) y desaparece mientras el loop de primeros pasos manda. */}
+      {!guided && mainGoal && (
+        <Link href="/metas" className="press flex items-center gap-3 rounded-[20px] bg-white p-4 shadow-ring hover:shadow-soft">
+          <span className="flex-1">
+            <span className="block text-[15px] font-medium">{mainGoal.title}</span>
+            <span className="nums block text-sm text-soi-muted">{goalLine(mainGoal, todayIso)}</span>
+            <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-soi-sidebar">
+              <span className="block h-full rounded-full bg-soi-accent" style={{ width: `${Math.max(2, progress(mainGoal) * 100)}%` }} />
+            </span>
+          </span>
+          <ArrowRight className="h-5 w-5 shrink-0 text-soi-muted" aria-hidden="true" />
         </Link>
       )}
 

@@ -1,8 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import {
-  NewGoalSchema, applyDelta, daysLeft, defaultDueOn, expectedValue, fmt, monthlyMilestones,
-  nextMilestone, pace, perWeek, progress, remaining, remainingLabel,
-} from '@/lib/goals';
+import { NewGoalSchema, applyDelta, daysLeft, defaultDueOn, expectedValue, fmt, goalLine, isGoalSeason, monthlyMilestones, nextMilestone, pace, perWeek, progress, remaining, remainingLabel, seasonYear } from '@/lib/goals';
 
 /** Ahorrar: sube de 0 a 24,000 durante 2027. */
 const ahorro = { start_value: 0, current_value: 0, target_value: 24_000, starts_on: '2027-01-01', due_on: '2027-12-31', unit: 'pesos' };
@@ -118,5 +115,42 @@ describe('avances y validación', () => {
   it('un hábito a medias no pasa', () => {
     expect(NewGoalSchema.safeParse({ ...base, habit: { name: 'Correr' } }).success).toBe(false);
     expect(NewGoalSchema.safeParse({ ...base, habit: { name: 'Correr', tiny: 'Ponerme los tenis', cue: 'Después de desayunar' } }).success).toBe(true);
+  });
+});
+
+describe('temporada de metas', () => {
+  it('va de noviembre a enero: es cuando la gente quiere replantearse el año', () => {
+    expect(isGoalSeason('2026-11-01')).toBe(true);
+    expect(isGoalSeason('2026-12-24')).toBe(true);
+    expect(isGoalSeason('2027-01-31')).toBe(true);
+    expect(isGoalSeason('2027-02-01')).toBe(false);
+    expect(isGoalSeason('2027-06-15')).toBe(false);
+    expect(isGoalSeason('2027-10-31')).toBe(false);
+  });
+
+  it('en noviembre y diciembre se habla del año que entra; en enero, del que corre', () => {
+    expect(seasonYear('2026-12-24')).toBe(2027);
+    expect(seasonYear('2026-11-02')).toBe(2027);
+    expect(seasonYear('2027-01-15')).toBe(2027);
+    expect(seasonYear('2027-06-15')).toBe(2027);
+  });
+});
+
+describe('goalLine', () => {
+  const ahorro = { start_value: 0, current_value: 6000, target_value: 24000, starts_on: '2027-01-01', due_on: '2027-12-31', unit: 'pesos' };
+
+  it('dice dónde va, si va al día y lo que le toca esta semana', () => {
+    const line = goalLine(ahorro, '2027-04-01');
+    expect(line).toContain('6,000 de 24,000 pesos');
+    expect(line).toContain('esta semana');
+  });
+
+  it('una meta que baja también se lee bien', () => {
+    const deuda = { start_value: 50000, current_value: 50000, target_value: 0, starts_on: '2027-01-01', due_on: '2027-12-31', unit: 'pesos' };
+    expect(goalLine(deuda, '2027-07-01')).toContain('vas atrasada');
+  });
+
+  it('al llegar al objetivo deja de hablar de ritmo', () => {
+    expect(goalLine({ ...ahorro, current_value: 24000 }, '2027-04-01')).toBe('24,000 pesos · lo lograste');
   });
 });
