@@ -4,10 +4,11 @@ import type { Metadata } from 'next';
 import { ArrowLeft, ArrowRight, Target } from 'lucide-react';
 import { getSessionUser } from '@/lib/supabase/server';
 import { getProfile } from '@/lib/billing/check-access';
-import { loadGoals, loadMainGoal } from '@/lib/goals-server';
-import { goalLine, isGoalSeason, progress, seasonYear } from '@/lib/goals';
+import { loadGoals, loadMainGoal, loadPastGoals } from '@/lib/goals-server';
+import { fmt, goalLine, isGoalSeason, progress, seasonYear } from '@/lib/goals';
 import { todayISO } from '@/lib/utils';
 import { GoalView } from '@/components/goals/goal-view';
+import { GoalActions } from '@/components/goals/goal-actions';
 
 export const metadata: Metadata = { title: 'Tus metas' };
 
@@ -21,9 +22,10 @@ export default async function MetasPage() {
   if (!user) redirect('/login?next=/metas');
   const profile = await getProfile(user.id);
   const today = todayISO(profile?.timezone ?? 'America/Mexico_City');
-  const [{ goal, actions, checkins }, all] = await Promise.all([
+  const [{ goal, actions, checkins }, all, past] = await Promise.all([
     loadMainGoal(supabase, user.id),
     loadGoals(supabase, user.id),
+    loadPastGoals(supabase, user.id),
   ]);
   const others = all.filter((g) => g.id !== goal?.id);
   const year = seasonYear(today);
@@ -56,11 +58,31 @@ export default async function MetasPage() {
                       <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-soi-sidebar">
                         <div className="h-full rounded-full bg-soi-accent" style={{ width: `${Math.max(2, progress(g) * 100)}%` }} />
                       </div>
+                      <div className="mt-2"><GoalActions id={g.id} title={g.title} /></div>
                     </li>
                   ))}
                 </ul>
               </div>
             </section>
+          )}
+
+          {past.length > 0 && (
+            <details className="mt-4 rounded-[28px] bg-soi-tray p-2">
+              <summary className="press tap-target cursor-pointer list-none rounded-[20px] bg-white px-4 py-3 font-semibold shadow-ring">
+                Metas que cerraste o lograste ({past.length})
+              </summary>
+              <ul className="mt-2 flex flex-col gap-3 rounded-[20px] bg-white p-4 shadow-ring">
+                {past.map((g) => (
+                  <li key={g.id}>
+                    <p className="text-[15px] font-medium">{g.title}</p>
+                    <p className="nums text-[14px] text-soi-muted">
+                      {g.status === 'done' ? 'La lograste' : 'Cerrada'} · llegaste a {fmt(g.current_value)}{g.unit ? ` ${g.unit}` : ''} de {fmt(g.target_value)}{g.unit ? ` ${g.unit}` : ''}
+                    </p>
+                    <div className="mt-2"><GoalActions id={g.id} title={g.title} closed /></div>
+                  </li>
+                ))}
+              </ul>
+            </details>
           )}
 
           <p className="mt-6 text-center text-[15px] text-soi-muted">

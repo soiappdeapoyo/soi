@@ -195,3 +195,47 @@ export const loadGoals = cache(async (supabase: SupabaseClient, userId: string):
     .order('is_main', { ascending: false }).order('created_at', { ascending: false }).limit(10);
   return error || !data ? [] : (data as Record<string, unknown>[]).map(toGoal);
 });
+
+/**
+ * Cerrar una meta: deja de aparecer en Hoy y en «Tus metas», pero su bitácora queda y se puede retomar.
+ * Es lo que corresponde cuando ya no la quiere seguir: lo que hizo no se le quita. Libera el lugar de meta
+ * principal (el índice único solo cuenta las activas).
+ */
+export async function closeGoal(userId: string, goalId: string, today: string): Promise<boolean> {
+  const db = createAdminClient();
+  const { error } = await db.from('goals').update({ status: 'closed' })
+    .eq('id', goalId).eq('user_id', userId).eq('status', 'active');
+  if (error) return false;
+  await db.from('goal_checkins').insert({
+    goal_id: goalId, user_id: userId, kind: 'close', local_date: today, source: 'app',
+  });
+  return true;
+}
+
+/** Retomarla. Si ya tiene otra meta principal activa, esta vuelve como secundaria (índice único). */
+export async function reopenGoal(userId: string, goalId: string): Promise<boolean> {
+  const db = createAdminClient();
+  const { data: main } = await db.from('goals').select('id')
+    .eq('user_id', userId).eq('status', 'active').eq('is_main', true).limit(1).maybeSingle();
+  const { error } = await db.from('goals').update({ status: 'active', ...(main ? { is_main: false } : {}) })
+    .eq('id', goalId).eq('user_id', userId).neq('status', 'active');
+  return !error;
+}
+
+/**
+ * Eliminarla de verdad: la meta, sus acciones y su bitácora (las dos cascadean). No hay deshacer, por eso
+ * la pantalla lo confirma antes. Para quedarse con el historial está `closeGoal`.
+ */
+export async function deleteGoal(userId: string, goalId: string): Promise<boolean> {
+  const db = createAdminClient();
+  const { error } = await db.from('goals').delete().eq('id', goalId).eq('user_id', userId);
+  return !error;
+}
+
+/** Sus metas cerradas o logradas: para retomarlas o eliminarlas. */
+export const loadPastGoals = cache(async (supabase: SupabaseClient, userId: string): Promise<Goal[]> => {
+  const { data, error } = await supabase.from('goals').select(GOAL_COLS)
+    .eq('user_id', userId).in('status', ['closed', 'done'])
+    .order('created_at', { ascending: false }).limit(20);
+  return error || !data ? [] : (data as Record<string, unknown>[]).map(toGoal);
+});

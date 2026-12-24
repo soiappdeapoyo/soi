@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { buttonClass } from '@/components/ui/button';
+import { GoalActions } from './goal-actions';
 import { track } from '@/components/providers/analytics';
 import { daysLeft, fmt, nextMilestone, pace, progress, remainingLabel, type Goal } from '@/lib/goals';
 import type { GoalAction, GoalCheckin } from '@/lib/goals-server';
@@ -152,6 +153,11 @@ export function GoalView({ goal, actions, checkins, today }: { goal: Goal; actio
           </div>
         </section>
       )}
+
+      {/* Al final y discreto: nadie entra a su meta para borrarla. */}
+      <div className="px-2 pt-1">
+        <GoalActions id={goal.id} title={goal.title} />
+      </div>
     </div>
   );
 }
