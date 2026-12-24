@@ -26,7 +26,7 @@ import { NextStepCard } from '@/components/today/next-step-card';
 import { ReturnSetup } from '@/components/pwa/return-setup';
 import { loadOsToday } from '@/lib/life-plan-server';
 import { loadMainGoal, loadTodaySteps } from '@/lib/goals-server';
-import { goalLine, progress } from '@/lib/goals';
+import { goalLine, progress, progressProof } from '@/lib/goals';
 import { GoalSteps } from '@/components/goals/goal-steps';
 import { loadChapterDue } from '@/lib/chapters-server';
 import { driftLine } from '@/lib/what-works';
@@ -55,16 +55,18 @@ export default async function HoyPage() {
   const { profile, access } = await getAccessMap(user.id);
   const tz = profile?.timezone ?? 'America/Mexico_City';
   const todayIso = todayISO(tz);
-  const [today, plan, north, journey, os, mainGoal, goalSteps] = await Promise.all([
+  const [today, plan, north, journey, os, mainGoalData, goalSteps] = await Promise.all([
     loadToday(supabase, user.id, profile, access.daily_ritual),
     loadDayPlan(supabase, user.id, tz),
     loadNorth(supabase, user.id, profile),
     loadJourney(supabase, user.id, access.routine_execution),
     loadOsToday(supabase, user.id, tz).catch(() => null),
-    loadMainGoal(supabase, user.id).then((r) => r.goal).catch(() => null),
+    loadMainGoal(supabase, user.id).catch(() => ({ goal: null, kept: [] as string[] })),
     loadTodaySteps(supabase, user.id, todayIso).catch(() => []),
   ]);
   const chapter = os?.hasMap ? await loadChapterDue(supabase, user.id, tz).catch(() => null) : null;
+  const mainGoal = mainGoalData.goal;
+  const goalProof = mainGoal ? progressProof(mainGoal, mainGoalData.kept, todayIso) : null;
   // Hacia dónde va: el foco de esta semana (revisión), la meta a 90 días de su plan, su propósito o meta, o su identidad.
   const aimLabel = north.week ? `Esta semana · ${north.week.label}:` : 'Hoy avanzas hacia:';
   const aim = north.week?.one_thing ?? north.focus.find((f) => f.goal)?.goal ?? north.aim ?? north.identity?.name ?? null;
@@ -150,6 +152,7 @@ export default async function HoyPage() {
           <span className="flex-1">
             <span className="block text-[15px] font-medium">{mainGoal.title}</span>
             <span className="nums block text-sm text-soi-muted">{goalLine(mainGoal, todayIso)}</span>
+            {goalProof && <span className="nums mt-0.5 block text-sm font-medium text-soi-accent">{goalProof}</span>}
             <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-soi-sidebar">
               <span className="block h-full rounded-full bg-soi-accent" style={{ width: `${Math.max(2, progress(mainGoal) * 100)}%` }} />
             </span>

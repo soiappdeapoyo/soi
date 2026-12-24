@@ -22,7 +22,7 @@ export default async function MetasPage() {
   if (!user) redirect('/login?next=/metas');
   const profile = await getProfile(user.id);
   const today = todayISO(profile?.timezone ?? 'America/Mexico_City');
-  const [{ goal, actions, checkins }, all, past] = await Promise.all([
+  const [{ goal, actions, checkins, kept }, all, past] = await Promise.all([
     loadMainGoal(supabase, user.id),
     loadGoals(supabase, user.id),
     loadPastGoals(supabase, user.id),
@@ -44,7 +44,7 @@ export default async function MetasPage() {
           <p className="mb-6 mt-2 text-pretty text-[17px] leading-relaxed text-soi-muted">
             Lo que llevas, lo que te toca esta semana y qué haces los días malos. Cada avance se puede deshacer.
           </p>
-          <GoalView goal={goal} actions={actions} checkins={checkins} today={today} />
+          <GoalView goal={goal} actions={actions} checkins={checkins} kept={kept} today={today} />
 
           {others.length > 0 && (
             <section aria-labelledby="otras-h" className="mt-4 rounded-[28px] bg-soi-tray p-2">

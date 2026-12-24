@@ -6,7 +6,7 @@ import { toast } from 'sonner';
 import { buttonClass } from '@/components/ui/button';
 import { GoalActions } from './goal-actions';
 import { track } from '@/components/providers/analytics';
-import { daysLeft, fmt, nextMilestone, pace, progress, remainingLabel, type Goal } from '@/lib/goals';
+import { daysLeft, fmt, nextMilestone, pace, progress, progressProof, remainingLabel, type Goal } from '@/lib/goals';
 import type { GoalAction, GoalCheckin } from '@/lib/goals-server';
 
 const PACE_COPY: Record<string, string> = {
@@ -19,7 +19,7 @@ const PACE_COPY: Record<string, string> = {
  * La meta viva: cuánto llevas, si vas al día, qué te toca por semana y qué sigue. Cada avance se anota en la
  * bitácora y se puede deshacer; nada se borra. Todo lo escribe el servidor.
  */
-export function GoalView({ goal, actions, checkins, today }: { goal: Goal; actions: GoalAction[]; checkins: GoalCheckin[]; today: string }) {
+export function GoalView({ goal, actions, checkins, kept, today }: { goal: Goal; actions: GoalAction[]; checkins: GoalCheckin[]; kept: string[]; today: string }) {
   const router = useRouter();
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
@@ -30,6 +30,7 @@ export function GoalView({ goal, actions, checkins, today }: { goal: Goal; actio
   const left = daysLeft(goal, today);
   const next = nextMilestone(goal.milestones, today);
   const pending = actions.filter((a) => a.status === 'pending');
+  const proof = progressProof(goal, kept, today);
   const unit = goal.unit?.trim() ? ` ${goal.unit.trim()}` : '';
 
   async function post(body: unknown, ok: string) {
@@ -75,6 +76,9 @@ export function GoalView({ goal, actions, checkins, today }: { goal: Goal; actio
             {PACE_COPY[p.status]} · deberías llevar {fmt(p.expected)}{unit} · quedan {left} {left === 1 ? 'día' : 'días'}
           </p>
           <p className="nums mt-1 text-[14px] text-soi-muted">{remainingLabel(goal, today)}</p>
+          {/* La prueba de que avanza, no la promesa: sale de lo que ya hizo. Es lo que hace que valga la pena
+              volver mañana, así que va con el peso de una afirmación, no de un pie de página. */}
+          {proof && <p className="nums mt-3 rounded-[14px] bg-soi-accent-soft p-3 text-[15px] font-medium">{proof}</p>}
           {next && <p className="nums mt-1 text-[14px] text-soi-muted">Siguiente corte · {next.on}: {next.label}</p>}
 
           {goal.habit && (

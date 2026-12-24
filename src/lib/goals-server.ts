@@ -37,12 +37,12 @@ function toGoal(row: Record<string, unknown>): Goal {
 
 /** La meta principal activa de la persona, con sus acciones pendientes y su bitácora reciente. */
 export const loadMainGoal = cache(async (supabase: SupabaseClient, userId: string): Promise<{
-  goal: Goal | null; actions: GoalAction[]; checkins: GoalCheckin[];
+  goal: Goal | null; actions: GoalAction[]; checkins: GoalCheckin[]; kept: string[];
 }> => {
   const { data, error } = await supabase.from('goals').select(GOAL_COLS)
     .eq('user_id', userId).eq('status', 'active').order('is_main', { ascending: false })
     .order('created_at', { ascending: false }).limit(1).maybeSingle();
-  if (error || !data) return { goal: null, actions: [], checkins: [] };
+  if (error || !data) return { goal: null, actions: [], checkins: [], kept: [] };
   const goal = toGoal(data as Record<string, unknown>);
   const [{ data: actions }, { data: checkins }] = await Promise.all([
     supabase.from('goal_actions').select('id, title, detail, due_on, time, minutes, amount, status, done_at')
@@ -50,7 +50,15 @@ export const loadMainGoal = cache(async (supabase: SupabaseClient, userId: strin
     supabase.from('goal_checkins').select('id, kind, local_date, delta, value_after, note, undo, undone_at, created_at')
       .eq('goal_id', goal.id).is('undone_at', null).order('created_at', { ascending: false }).limit(12),
   ]);
-  return { goal, actions: (actions ?? []) as GoalAction[], checkins: (checkins ?? []) as GoalCheckin[] };
+  // Los días en que de verdad movió la meta (un paso hecho o un avance anotado), para medir su constancia.
+  // Van aparte de la bitácora visible, que solo muestra lo último: una racha necesita meses, no 12 líneas.
+  const { data: kept } = await supabase.from('goal_checkins').select('local_date')
+    .eq('goal_id', goal.id).is('undone_at', null).in('kind', ['action', 'progress'])
+    .order('local_date', { ascending: false }).limit(400);
+  return {
+    goal, actions: (actions ?? []) as GoalAction[], checkins: (checkins ?? []) as GoalCheckin[],
+    kept: (kept ?? []).map((k) => k.local_date as string),
+  };
 });
 
 const addDays = (date: string, n: number) => {

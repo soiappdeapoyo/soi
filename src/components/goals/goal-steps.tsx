@@ -30,9 +30,9 @@ export function GoalSteps({ steps, today, heading = 'Tu paso de hoy' }: { steps:
     setBusy(null);
     if (!data?.ok) { toast(data?.message ?? 'No se pudo guardar.'); return; }
     const unit = step.goal.unit?.trim() ? ` ${step.goal.unit.trim()}` : '';
-    toast(status === 'done'
-      ? step.amount ? `Hecho · +${fmt(Math.abs(step.amount))}${unit} en «${step.goal.title}»` : 'Hecho. Un paso más cerca.'
-      : 'Lo dejamos para mañana, sin culpa.');
+    const hecho = step.amount ? `Hecho · +${fmt(Math.abs(step.amount))}${unit} en «${step.goal.title}»` : 'Hecho. Un paso más cerca.';
+    toast(status === 'done' ? hecho : 'Lo dejamos para mañana, sin culpa.',
+      status === 'done' && typeof data.proof === 'string' ? { description: data.proof } : undefined);
     track(status === 'done' ? 'goal_step_done' : 'goal_step_skipped');
     router.refresh();
   }

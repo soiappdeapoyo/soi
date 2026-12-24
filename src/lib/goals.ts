@@ -247,3 +247,81 @@ export function stepsDueToday<T extends Step>(actions: T[], today: string): T[] 
 
 /** Cuánto se pasó de fecha, en días (0 = es de hoy). */
 export const daysLate = (step: Step, today: string) => Math.max(0, Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${step.due_on}T12:00:00Z`)) / 86_400_000));
+
+// ------------------------------------------- la prueba de que sí está avanzando
+
+const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+/** «14 de marzo», y con el año si cae en otro año que hoy. */
+export function dayMonth(iso: string, today: string): string {
+  const [y, m, d] = iso.split('-');
+  const label = `${Number(d)} de ${MONTHS[Number(m) - 1] ?? ''}`;
+  return y === today.slice(0, 4) ? label : `${label} de ${y}`;
+}
+
+/** El lunes de la semana de esa fecha (las semanas se cuentan de lunes a domingo). */
+export function mondayOf(iso: string): string {
+  const d = new Date(utc(iso));
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * A este ritmo, ¿cuándo llegas? Se calcula con lo que YA hizo (su avance entre los días transcurridos), no
+ * con lo que se propuso: es la diferencia entre una promesa y una prueba. `null` mientras no haya avance,
+ * porque proyectar desde cero sería inventarle una fecha. `lateDays` dice cuánto se pasaría de su plazo.
+ */
+export function projection(goal: Measurable, today: string): { on: string; lateDays: number } | null {
+  const elapsed = days(goal.starts_on, today);
+  const done = Math.abs(goal.current_value - goal.start_value);
+  const left = remaining(goal);
+  if (elapsed < 1 || done <= 0) return null;
+  if (left === 0) return { on: today, lateDays: 0 };
+  const perDay = done / elapsed;
+  const need = Math.ceil(left / perDay);
+  // Un ritmo tan lento que la fecha se iría a años no es información útil, es una burla.
+  if (need > 3650) return null;
+  const d = new Date(utc(today));
+  d.setUTCDate(d.getUTCDate() + need);
+  const on = d.toISOString().slice(0, 10);
+  return { on, lateDays: Math.max(0, days(goal.due_on, on)) };
+}
+
+/**
+ * Semanas seguidas en las que cumplió al menos un paso. La de esta semana cuenta aunque no haya terminado:
+ * no se le quita una racha antes de que el domingo llegue.
+ */
+export function weeksKept(dates: Iterable<string>, today: string): number {
+  const weeks = new Set<string>();
+  for (const d of dates) weeks.add(mondayOf(d));
+  const start = new Date(utc(mondayOf(today)));
+  let back = weeks.has(mondayOf(today)) ? 0 : 1;
+  let n = 0;
+  for (;;) {
+    const w = new Date(start);
+    w.setUTCDate(w.getUTCDate() - 7 * back);
+    if (!weeks.has(w.toISOString().slice(0, 10))) break;
+    n++; back++;
+    if (n > 520) break;
+  }
+  return n;
+}
+
+/**
+ * La frase que demuestra el avance, en el orden en que importa: primero la constancia sostenida (es lo que
+ * de verdad predice llegar), después la proyección. `null` cuando todavía no hay nada que probar: inventar
+ * una señal de avance que no existe es peor que no decir nada.
+ */
+export function progressProof(goal: Measurable, keptDates: Iterable<string>, today: string): string | null {
+  if (remaining(goal) === 0) return '¡Lo lograste!';
+  const weeks = weeksKept(keptDates, today);
+  const p = projection(goal, today);
+  const streak = weeks >= 2 ? `${weeks} semanas seguidas cumpliendo tu paso` : null;
+  const arrival = p
+    ? p.lateDays > 0
+      ? `a este ritmo llegas ${p.lateDays >= 14 ? `${Math.round(p.lateDays / 7)} semanas` : `${p.lateDays} ${p.lateDays === 1 ? 'día' : 'días'}`} tarde`
+      : `a este ritmo llegas el ${dayMonth(p.on, today)}`
+    : null;
+  if (streak && arrival) return `${streak} · ${arrival}`;
+  return streak ?? (arrival ? arrival[0]!.toUpperCase() + arrival.slice(1) : null);
+}

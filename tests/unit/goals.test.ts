@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { NewGoalSchema, applyDelta, daysLate, daysLeft, defaultDueOn, expectedValue, fmt, goalLine, isGoalSeason, monthlyMilestones, nextMilestone, pace, perWeek, progress, remaining, remainingLabel, seasonYear, stepsDueToday } from '@/lib/goals';
+import { NewGoalSchema, applyDelta, dayMonth, daysLate, daysLeft, defaultDueOn, expectedValue, fmt, goalLine, isGoalSeason, mondayOf, monthlyMilestones, nextMilestone, pace, perWeek, progress, progressProof, projection, remaining, remainingLabel, seasonYear, stepsDueToday, weeksKept } from '@/lib/goals';
 
 /** Ahorrar: sube de 0 a 24,000 durante 2027. */
 const ahorro = { start_value: 0, current_value: 0, target_value: 24_000, starts_on: '2027-01-01', due_on: '2027-12-31', unit: 'pesos' };
@@ -186,5 +186,67 @@ describe('los pasos que tocan hoy', () => {
 
   it('nada que hacer hoy es una lista vacía, no un error', () => {
     expect(stepsDueToday([], '2027-01-05')).toEqual([]);
+  });
+});
+
+describe('la prueba de que sí avanza', () => {
+  // Ahorro de 24,000 en el año; arrancó el 1 de enero.
+  const base = { start_value: 0, target_value: 24000, starts_on: '2027-01-01', due_on: '2027-12-31', unit: 'pesos' };
+
+  it('proyecta con lo que ya hizo, no con lo que prometió', () => {
+    // Al 1 de marzo (59 días) lleva 6,000: ~101.7 al día, le faltan 18,000 → 177 días más.
+    const p = projection({ ...base, current_value: 6000 }, '2027-03-01')!;
+    expect(p.on).toBe('2027-08-25');
+    expect(p.lateDays).toBe(0);
+  });
+
+  it('dice cuánto se pasaría del plazo si el ritmo no alcanza', () => {
+    const p = projection({ ...base, current_value: 1000 }, '2027-06-01')!;
+    expect(p.lateDays).toBeGreaterThan(0);
+    expect(progressProof({ ...base, current_value: 1000 }, [], '2027-06-01')).toContain('tarde');
+  });
+
+  it('sin avance no inventa una fecha', () => {
+    expect(projection({ ...base, current_value: 0 }, '2027-03-01')).toBeNull();
+    expect(projection({ ...base, current_value: 6000 }, '2027-01-01')).toBeNull(); // mismo día que el inicio
+  });
+
+  it('una meta que baja también se proyecta', () => {
+    const deuda = { start_value: 50000, current_value: 40000, target_value: 0, starts_on: '2027-01-01', due_on: '2027-12-31', unit: 'pesos' };
+    const p = projection(deuda, '2027-03-01')!;
+    expect(p.on > '2027-03-01').toBe(true);
+  });
+
+  it('cuenta semanas seguidas y no castiga la que aún no termina', () => {
+    // Lunes 2027-03-01. Cumplió esta semana, la pasada y la anterior.
+    expect(weeksKept(['2027-03-02', '2027-02-24', '2027-02-17'], '2027-03-03')).toBe(3);
+    // Esta semana todavía no, pero las dos anteriores sí: la racha sigue viva.
+    expect(weeksKept(['2027-02-24', '2027-02-17'], '2027-03-03')).toBe(2);
+    // Un hueco la corta.
+    expect(weeksKept(['2027-02-24', '2027-02-10'], '2027-03-03')).toBe(1);
+    expect(weeksKept([], '2027-03-03')).toBe(0);
+    // Varios días de la misma semana son una sola semana.
+    expect(weeksKept(['2027-03-01', '2027-03-02', '2027-03-03'], '2027-03-03')).toBe(1);
+  });
+
+  it('el lunes de la semana, con domingo incluido en la que termina', () => {
+    expect(mondayOf('2027-03-03')).toBe('2027-03-01'); // miércoles
+    expect(mondayOf('2027-03-01')).toBe('2027-03-01'); // lunes
+    expect(mondayOf('2027-03-07')).toBe('2027-03-01'); // domingo
+  });
+
+  it('junta constancia y proyección, y calla cuando no hay nada que probar', () => {
+    const goal = { ...base, current_value: 6000 };
+    expect(progressProof(goal, ['2027-03-02', '2027-02-24', '2027-02-17'], '2027-03-03'))
+      .toBe('3 semanas seguidas cumpliendo tu paso · a este ritmo llegas el 2 de septiembre');
+    // Sin avance y sin racha: nada. Mejor callar que fingir una señal.
+    expect(progressProof({ ...base, current_value: 0 }, [], '2027-03-03')).toBeNull();
+    // Lograda: lo único que importa decir.
+    expect(progressProof({ ...base, current_value: 24000 }, [], '2027-03-03')).toBe('¡Lo lograste!');
+  });
+
+  it('escribe la fecha en español y pone el año solo si es otro', () => {
+    expect(dayMonth('2027-03-14', '2027-01-01')).toBe('14 de marzo');
+    expect(dayMonth('2028-03-14', '2027-01-01')).toBe('14 de marzo de 2028');
   });
 });
