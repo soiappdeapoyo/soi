@@ -44,6 +44,11 @@ const rot = (a: number, [x, y]: readonly [number, number] | readonly number[]) =
  * (y los trazos de párpados, cejas y boca) directamente en el SVG, sin renders de React por cuadro.
  * Se detiene si no se ve (pestaña oculta o fuera de pantalla).
  */
+type Playing = ClipPhase & { video: HTMLVideoElement };
+
+/** Hay un microvideo en pantalla: el muñeco vectorial no se dibuja ni se anima (nunca los dos a la vez). */
+const showsClip = (c: Playing | null) => Boolean(c && c.mix > 0.001 && c.video.readyState >= 2);
+
 export function AlmaRig({ mood, talking, speaking, listening, thinking, listenSide, event, priority }: Props) {
   const uid = useId().replace(/:/g, '');
   const svg = useRef<SVGSVGElement>(null);
@@ -57,7 +62,7 @@ export function AlmaRig({ mood, talking, speaking, listening, thinking, listenSi
   const gl = useRef<{ r: MeshRenderer; u: Float32Array<ArrayBuffer> } | null>(null);
   const lastPose = useRef<Pose>({ ...NEUTRAL });
   /** El microvideo que se está viendo (o null): sus momentos expresivos; mientras habla, el muñeco. */
-  const clip = useRef<(ClipPhase & { video: HTMLVideoElement }) | null>(null);
+  const clip = useRef<Playing | null>(null);
   const videos = useRef(new Map<string, HTMLVideoElement>());
   const playClip = useRef<(t: ClipTrigger) => void>(() => {});
   const props = useRef({ mood, talking, speaking, listening, thinking, listenSide });
@@ -111,8 +116,8 @@ export function AlmaRig({ mood, talking, speaking, listening, thinking, listenSi
     const c = clip.current;
     const draw: ClipDraw | null = c ? { video: c.video, rect: [CLIP_FRAME.x, CLIP_FRAME.y, CLIP_FRAME.size], mix: c.mix } : null;
     g0.r.draw(boneUniform(boneMatrices(p), g0.u), [VIEW.x, VIEW.y, VIEW.w, VIEW.h], draw);
-    // la cara viva (SVG) se va mientras el clip se ve completo
-    if (svg.current) svg.current.style.opacity = c && c.mix >= 0.999 && c.video.readyState >= 2 ? '0' : '1';
+    // La cara viva (SVG) se va en cuanto hay video, no cuando el fundido termina: si no, se veían las dos.
+    if (svg.current) svg.current.style.opacity = showsClip(clip.current) ? '0' : '1';
   }
 
   // Un gesto nuevo empieza ahora.
@@ -219,16 +224,21 @@ export function AlmaRig({ mood, talking, speaking, listening, thinking, listenSi
       let gk: AlmaEvent | null = null, gp: number | undefined;
       if (gest.current) { gp = (now - gest.current.start) / GESTURE_MS[gest.current.kind]; gk = gest.current.kind; if (gp >= 1) gest.current = null; }
       const lookNow = look && now - look.at < 2500 ? look : null;
+      // Mientras se ve el video, los vectores se congelan en su pose (ni respira, ni flota, ni hace el gesto
+      // por debajo): el movimiento lo lleva el clip y nada se mueve detrás de él.
+      const onClip = showsClip(clip.current);
+      const quiet = still || onClip;
       const target = frame({
-        t: (now - t0) / 1000, mood: P.mood, speaking: P.speaking, level: P.speaking ? voiceLevel() : null, talking: P.talking, listening: P.listening, thinking: P.thinking,
-        listenSide: P.listenSide, gestureKind: gk, gestureP: gp, look: lookNow, blink: still ? 0 : blinkAmount(now - blink.at, blink.double), still,
+        t: (now - t0) / 1000, mood: P.mood, speaking: P.speaking, level: P.speaking && !onClip ? voiceLevel() : null, talking: P.talking, listening: P.listening, thinking: P.thinking,
+        listenSide: P.listenSide, gestureKind: onClip ? null : gk, gestureP: onClip ? undefined : gp, look: onClip ? null : lookNow,
+        blink: quiet ? 0 : blinkAmount(now - blink.at, blink.double), still: quiet,
       });
       // una vuelta completa (spin) no se desenrolla al terminar: el giro se toma por el camino corto
       while (target.rot - cur.rot > 180) cur.rot += 360;
       while (cur.rot - target.rot > 180) cur.rot -= 360;
       for (const k of KEYS) {
         const kk = FAST.has(k) ? 32 : MID.has(k) ? 16 : 9;
-        cur[k] += (target[k] - cur[k]) * (still ? 1 : 1 - Math.exp(-dt * kk));
+        cur[k] += (target[k] - cur[k]) * (quiet ? 1 : 1 - Math.exp(-dt * kk));
       }
       apply(cur);
       if (still) { running = false; return; }

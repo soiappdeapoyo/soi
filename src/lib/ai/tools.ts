@@ -30,6 +30,8 @@ import { LearningInput, OUTCOMES } from '@/lib/learning';
 import { closeLearning, saveLearning } from '@/lib/learning-server';
 import { DECISION_TAG } from '@/lib/timeline';
 import { LIFE_AREA_IDS } from '@/config/life-areas';
+import { METRIC_KINDS, NewGoalSchema, defaultDueOn, fmt, goalLine, monthlyMilestones, perWeek } from '@/lib/goals';
+import { createGoal as saveGoal, loadGoals } from '@/lib/goals-server';
 import { MOMENT_FIELDS, toMomentFlow } from '@/lib/moments/types';
 import type { VideoPolicy } from '@/lib/momentum';
 import type { UserProfile } from '@/types/database';
@@ -304,6 +306,101 @@ PERSONAL: el título nombra SU situación (no "Calma"); cada texto (pregunta, gu
           part: partOfDay(hourInTz(timeZone ?? 'America/Mexico_City')),
         });
         return proposal(data.id as string, data.required_minutes as number);
+      },
+    }),
+
+    createGoal: tool({
+      description: `Convierte en una META MEDIBLE lo que la persona quiere lograr (ahorrar, leer, entrenar, bajar una deuda, estudiar…). ÚSALA SOLO cuando ya tengas las cuatro cosas y la persona HAYA DICHO QUE SÍ a guardarla; antes, conversa.
+QUÉ NECESITAS ANTES: 1) QUÉ quiere, una sola cosa. 2) EL NÚMERO: a dónde quiere llegar Y DESDE DÓNDE PARTE HOY (si ahorra desde cero, 0; si debe 50,000 y quiere llegar a 0, start 50000 y target 0). 3) PARA QUÉ le importa, con sus palabras. 4) QUÉ LA HA DETENIDO antes, que se vuelve su «si pasa X, entonces Y».
+PIDE CONFIRMACIÓN EN LA MISMA CONVERSACIÓN: antes de llamar a esta herramienta, resume el plan en 3 o 4 líneas (meta con su número, de dónde parte, para cuándo, el paso de cada semana y su hábito de 2 minutos) y pregunta «¿La guardo así?». Solo con su sí, llama.
+UNA A LA VEZ: si ya tiene una meta principal activa, esta queda como secundaria; díselo. No propongas varias metas juntas: intentar con muchas es la razón más común de no cumplir ninguna.
+NO inventes cifras que no dijo. Nada de consejos médicos ni de inversión. Los hitos mensuales los calcula el servidor: no los escribas.`,
+      inputSchema: z.object({
+        understanding: z.object({
+          wants: z.string().min(4).max(200).describe('Qué quiere lograr, con sus palabras'),
+          why: z.string().min(3).max(300).describe('Para qué le importa: lo que la sostiene cuando se acaban las ganas'),
+          obstacle: z.string().max(300).optional().describe('Lo que la ha detenido antes, con sus palabras'),
+        }).describe('Lo que entendiste antes de armar el plan'),
+        confirmed: z.boolean().describe('true solo si la persona ya dijo que sí a guardarla en esta conversación'),
+        domain: z.enum(LIFE_AREA_IDS).describe('El área de vida de la meta'),
+        title: z.string().min(4).max(140).describe('La meta con su número: «Ahorrar 24,000 pesos», «Leer 12 libros»'),
+        identity: z.string().max(120).optional().describe('«Soy alguien que…»'),
+        metric_kind: z.enum(METRIC_KINDS).describe('number = dinero, páginas, kilos · days = días que lo hizo · rating = del 1 al 10'),
+        unit: z.string().max(24).describe('pesos, libros, sesiones, días, páginas'),
+        start_value: z.number().describe('DESDE DÓNDE PARTE HOY'),
+        target_value: z.number().describe('A dónde quiere llegar (puede ser menor que start_value)'),
+        due_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe('Fecha límite AAAA-MM-DD'),
+        habit: z.object({
+          name: z.string().min(2).max(80),
+          tiny: z.string().min(2).max(160).describe('La versión de 2 minutos, para los días malos'),
+          cue: z.string().min(2).max(160).describe('«Después de…», enganchado a algo que ya hace'),
+          time: z.string().optional().describe('HH:MM si encaja'),
+        }).optional(),
+        if_then: z.object({
+          if: z.string().min(2).max(200).describe('«Si pasa <su obstáculo>»'),
+          then: z.string().min(2).max(200).describe('«entonces <lo mínimo que sí haré>»'),
+        }).optional(),
+        actions: z.array(z.object({
+          title: z.string().min(2).max(140),
+          detail: z.string().max(400).optional(),
+          in_days: z.number().int().min(0).max(13).describe('En cuántos días desde hoy (0 = hoy)'),
+          time: z.string().optional(),
+          minutes: z.number().int().min(1).max(600).optional(),
+          amount: z.number().optional().describe('Si es de dinero, cuánto'),
+        })).max(5).describe('2 a 5 pasos concretos de las próximas dos semanas'),
+      }),
+      execute: async (g) => {
+        if (!g.confirmed) {
+          return { ok: false as const, errors: ['Todavía no confirmó. Resume el plan en la conversación y pregunta «¿La guardo así?» antes de usar esta herramienta.'] };
+        }
+        const today = todayISO(timeZone ?? 'America/Mexico_City');
+        const hhmm = (t?: string) => {
+          const v = t?.trim().replace(/^(\d):/, '0$1:');
+          return v && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : undefined;
+        };
+        const parsed = NewGoalSchema.safeParse({
+          domain: g.domain,
+          title: g.title,
+          why: g.understanding.why,
+          identity: g.identity ?? '',
+          metric_kind: g.metric_kind,
+          unit: g.unit,
+          start_value: g.start_value,
+          target_value: g.target_value,
+          starts_on: today,
+          due_on: g.due_on > today ? g.due_on : defaultDueOn(today),
+          obstacle: g.understanding.obstacle ?? '',
+          if_then: g.if_then ?? null,
+          habit: g.habit ? { ...g.habit, time: hhmm(g.habit.time) } : null,
+          minutes_day: null,
+          milestones: [],
+        });
+        if (!parsed.success) {
+          return { ok: false as const, errors: parsed.error.issues.map((i) => `${i.path.join('.')}: ${i.message}`).slice(0, 4) };
+        }
+        // Los hitos los calcula el servidor: un modelo inventando cifras mensuales se equivoca.
+        const goal = { ...parsed.data, milestones: monthlyMilestones(parsed.data, parsed.data.unit) };
+        const existing = await loadGoals(supabase, userId).catch(() => []);
+        const created = await saveGoal(userId, goal, g.actions.map((a) => ({ ...a, time: hhmm(a.time) })), today);
+        if (!created) return { ok: false as const, errors: ['No se pudo guardar la meta.'] };
+
+        void recordMomentum(supabase, userId, 'goal_set');
+        const unit = goal.unit ? ` ${goal.unit}` : '';
+        return {
+          ok: true as const,
+          id: created.id,
+          title: goal.title,
+          why: goal.why,
+          line: goalLine({ ...goal, current_value: goal.start_value }, today),
+          weekly: `${fmt(perWeek({ ...goal, current_value: goal.start_value }, today))}${unit} por semana`,
+          dueOn: goal.due_on,
+          tiny: goal.habit?.tiny ?? null,
+          cue: goal.habit?.cue ?? null,
+          ifThen: goal.if_then ? `${goal.if_then.if}, ${goal.if_then.then}` : null,
+          milestones: goal.milestones.slice(0, 3).map((m) => ({ on: m.on, label: m.label ?? '' })),
+          actions: g.actions.slice(0, 5).map((a) => a.title),
+          isMain: existing.length === 0,
+        };
       },
     }),
 

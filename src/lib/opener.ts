@@ -1,4 +1,5 @@
 import { whenPhrase } from '@/lib/opener-hooks';
+import { isGoalSeason, seasonYear } from './goals';
 import type { AgentId, Eslabon } from '@/config/agents';
 import type { MomentumState } from '@/lib/momentum';
 import type { Progress } from '@/lib/rewards';
@@ -130,6 +131,27 @@ export function buildOpener(i: OpenerInput): Opener {
   if (i.agent && AGENT_OPENERS[i.agent]) {
     return { text: `${hello} ${AGENT_OPENERS[i.agent]}`, practice: null, proposal: null, replies: [], kind: 'agent',
       links: [{ label: 'Proponme algo', text: 'Proponme algo para ahora.' }, { label: 'Solo quiero conversar', text: 'Hoy solo quiero conversar.' }] };
+  }
+
+  // Primera vez EN TEMPORADA (noviembre a enero): la gente llega queriendo que el año que entra sea distinto.
+  // No se abre preguntando cómo está: se abre con la razón por la que esa intención se cae, y con chips para
+  // que empiece sin escribir. El plan lo arma SOI conversando (createGoal), no una pantalla aparte.
+  if (i.firstTime && isGoalSeason(i.today)) {
+    const year = seasonYear(i.today);
+    return {
+      text: `Hola${name ? `, ${name}` : ''}. Soy SOI. Casi nadie cumple lo que se propone para el año nuevo, y no es por falta de ganas: «voy a ahorrar» no tiene número, ni fecha, ni un paso para el lunes. Cuéntame qué quieres que sea distinto en ${year} y lo convertimos en un plan de verdad.`,
+      practice: null, proposal: null,
+      replies: [
+        { label: 'Ahorrar', text: `Quiero ahorrar en ${year}.` },
+        { label: 'Hacer ejercicio', text: `Quiero hacer ejercicio en ${year}.` },
+        { label: 'Leer más', text: `Quiero leer más en ${year}.` },
+      ],
+      links: [
+        { label: 'Otra cosa', text: `Quiero lograr otra cosa en ${year}.` },
+        { label: 'Solo quiero conversar', text: 'Hoy solo quiero conversar.' },
+      ],
+      kind: 'first',
+    };
   }
 
   // Primera vez: qué es SOI en una frase y una pregunta abierta. Sin chips: todavía no hay nada que elegir.

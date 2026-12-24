@@ -19,12 +19,15 @@ import { ACTIONS } from '@/config/actions';
 import { recommendMoment } from '@/lib/moments/server';
 import { MODE_KINDS } from '@/lib/moments/recommend';
 import type { MomentFlow } from '@/lib/moments/types';
-import { cn, startOfTodayISO } from '@/lib/utils';
+import { cn, startOfTodayISO, todayISO } from '@/lib/utils';
 import { loadJourney } from '@/lib/journey-server';
 import { firstStepsProgress, nextStep } from '@/lib/journey';
 import { NextStepCard } from '@/components/today/next-step-card';
 import { ReturnSetup } from '@/components/pwa/return-setup';
 import { loadOsToday } from '@/lib/life-plan-server';
+import { loadMainGoal, loadTodaySteps } from '@/lib/goals-server';
+import { goalLine, progress, progressProof } from '@/lib/goals';
+import { GoalSteps } from '@/components/goals/goal-steps';
 import { loadChapterDue } from '@/lib/chapters-server';
 import { driftLine } from '@/lib/what-works';
 import { loadWhatWorks } from '@/lib/what-works-server';
@@ -51,14 +54,19 @@ export default async function HoyPage() {
   if (!user) redirect('/login');
   const { profile, access } = await getAccessMap(user.id);
   const tz = profile?.timezone ?? 'America/Mexico_City';
-  const [today, plan, north, journey, os] = await Promise.all([
+  const todayIso = todayISO(tz);
+  const [today, plan, north, journey, os, mainGoalData, goalSteps] = await Promise.all([
     loadToday(supabase, user.id, profile, access.daily_ritual),
     loadDayPlan(supabase, user.id, tz),
     loadNorth(supabase, user.id, profile),
     loadJourney(supabase, user.id, access.routine_execution),
     loadOsToday(supabase, user.id, tz).catch(() => null),
+    loadMainGoal(supabase, user.id).catch(() => ({ goal: null, kept: [] as string[] })),
+    loadTodaySteps(supabase, user.id, todayIso).catch(() => []),
   ]);
   const chapter = os?.hasMap ? await loadChapterDue(supabase, user.id, tz).catch(() => null) : null;
+  const mainGoal = mainGoalData.goal;
+  const goalProof = mainGoal ? progressProof(mainGoal, mainGoalData.kept, todayIso) : null;
   // Hacia dónde va: el foco de esta semana (revisión), la meta a 90 días de su plan, su propósito o meta, o su identidad.
   const aimLabel = north.week ? `Esta semana · ${north.week.label}:` : 'Hoy avanzas hacia:';
   const aim = north.week?.one_thing ?? north.focus.find((f) => f.goal)?.goal ?? north.aim ?? north.identity?.name ?? null;
@@ -132,6 +140,25 @@ export default async function HoyPage() {
           <p className="px-1 pb-2 text-xs font-medium text-soi-muted">Antes de empezar, un minuto para ti</p>
           <div className="rounded-lg bg-white p-4 shadow-ring"><BreathingCard /></div>
         </section>
+      )}
+
+      {/* Lo que hoy te acerca a tu meta. Va antes que el Moment del día porque es la respuesta a «¿qué es lo
+          más importante que puedo hacer hoy?», pero después de regular: con ansiedad, primero se respira.
+          Desaparece mientras manda el loop de primeros pasos, que no admite competencia. */}
+      {!guided && goalSteps.length > 0 && <GoalSteps steps={goalSteps} today={todayIso} />}
+
+      {!guided && mainGoal && (
+        <Link href="/metas" className="press flex items-center gap-3 rounded-[20px] bg-white p-4 shadow-ring hover:shadow-soft">
+          <span className="flex-1">
+            <span className="block text-[15px] font-medium">{mainGoal.title}</span>
+            <span className="nums block text-sm text-soi-muted">{goalLine(mainGoal, todayIso)}</span>
+            {goalProof && <span className="nums mt-0.5 block text-sm font-medium text-soi-accent">{goalProof}</span>}
+            <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-soi-sidebar">
+              <span className="block h-full rounded-full bg-soi-accent" style={{ width: `${Math.max(2, progress(mainGoal) * 100)}%` }} />
+            </span>
+          </span>
+          <ArrowRight className="h-5 w-5 shrink-0 text-soi-muted" aria-hidden="true" />
+        </Link>
       )}
 
       {/* Lo que sigue: un solo botón grande. */}

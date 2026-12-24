@@ -3,7 +3,7 @@
  * → se registra. Puro y testeado: geolocalización desde los encabezados de Vercel y métricas por visitante.
  */
 
-export const FUNNEL_EVENTS = ['landing_view', 'cta_click', 'login_view', 'auth_start', 'signup', 'login', 'film_progress', 'film_interact', 'chat_message', 'chat_moment', 'chat_claim', 'chat_crisis', 'chat_error'] as const;
+export const FUNNEL_EVENTS = ['landing_view', 'cta_click', 'login_view', 'auth_start', 'signup', 'login', 'film_progress', 'film_interact', 'chat_message', 'chat_moment', 'chat_claim', 'chat_crisis', 'chat_error', 'goal_view', 'goal_answer', 'goal_plan', 'goal_claim', 'goal_crisis', 'goal_error'] as const;
 export type FunnelEventName = (typeof FUNNEL_EVENTS)[number];
 export const VISITOR_COOKIE = 'soi_vid';
 

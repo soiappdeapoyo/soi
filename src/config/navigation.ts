@@ -31,6 +31,7 @@ export function hidesBottomNav(pathname: string) {
 /** Accesos directos a Mi Vida (sidebar y menú móvil): lo que alimenta Hoy y tu identidad. */
 export const MY_LIFE = [
   { href: '/mi-vida?tab=mapa', label: 'Mi mapa', icon: 'Map' },
+  { href: '/metas', label: 'Mis metas', icon: 'Target' },
   { href: '/mi-vida?tab=dia', label: 'Mi día', icon: 'CalendarClock' },
   { href: '/mi-vida?tab=nuevo-yo', label: 'Mi Nuevo Yo', icon: 'Crown' },
   { href: '/mi-vida?tab=batallas', label: 'Batallas', icon: 'Flame' },

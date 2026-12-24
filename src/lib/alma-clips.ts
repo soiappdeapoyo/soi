@@ -5,10 +5,11 @@ import type { AlmaEvent } from '@/lib/alma';
 /**
  * Cuándo Alma usa un microvideo (puro, testeable). Los clips (con IA, procesados con Remotion) son sus
  * momentos expresivos: al cambiar de emoción y en sus gestos. Empiezan y terminan en su pose de reposo, así que
- * entran y salen sobre el muñeco en vivo con un fundido corto. Nunca mientras habla, la escuchas o piensa:
- * ahí manda el muñeco, que mueve la boca con el volumen real de la voz.
+ * el cambio con el muñeco es un CORTE, no un fundido: mientras se ve el video, el muñeco vectorial no se dibuja
+ * ni se mueve (mezclarlos dejaba ver dos Almas superpuestas). Nunca mientras habla, la escuchas o piensa: ahí
+ * manda el muñeco, que mueve la boca con el volumen real de la voz.
  */
-export const CLIP_FADE_S = 0.18;
+export const CLIP_FADE_S = 0.08;
 
 /** Gestos que tienen su clip (los nombres de los clips son los mismos que los gestos). */
 const GESTURE_CLIPS = new Set<AlmaEvent>(['wave', 'giggle', 'hop', 'celebrate', 'stretch', 'look-around', 'swing', 'tilt', 'breathe']);
@@ -27,7 +28,7 @@ export const clipBlocked = (b: Busy) => Boolean(b.speaking || b.talking || b.lis
 
 export type ClipPhase = { phase: 'in' | 'play' | 'out'; mix: number };
 
-/** Un paso del fundido: entra, se ve completo y sale al acabar el video (o si algo lo interrumpe). */
+/** Un paso del clip: aparece, se ve y se va al acabar el video (o si algo lo interrumpe). */
 export function stepClip(c: ClipPhase, dt: number, remaining: number, interrupt: boolean): ClipPhase | null {
   let { phase, mix } = c;
   if (interrupt || remaining <= CLIP_FADE_S) phase = 'out';

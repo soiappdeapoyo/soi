@@ -8,6 +8,7 @@ import type { SoiVideo } from '@/components/media/soi-player';
 import type { Practice } from './practice-card';
 import type { ActionCardResult } from './action-card-view';
 import type { MomentProposalResult } from './moment-proposal';
+import type { GoalPlanResult } from './goal-plan';
 import { VoiceNote } from './voice-note';
 import { stripAlma } from '@/lib/alma-marks';
 import type { GuidedResult } from './guided-card';
@@ -19,6 +20,7 @@ const SoiPlayer = dynamic(() => import('@/components/media/soi-player').then((m)
 const PracticeCard = dynamic(() => import('./practice-card').then((m) => m.PracticeCard));
 const ActionCardView = dynamic(() => import('./action-card-view').then((m) => m.ActionCardView));
 const MomentProposal = dynamic(() => import('./moment-proposal').then((m) => m.MomentProposal));
+const GoalPlan = dynamic(() => import('./goal-plan').then((m) => m.GoalPlan));
 const OpenerProposal = dynamic(() => import('./opener-proposal').then((m) => m.OpenerProposal));
 const GuidedCard = dynamic(() => import('./guided-card').then((m) => m.GuidedCard));
 
@@ -63,6 +65,10 @@ function ToolResult({ part, onReflected, onSend }: { part: ToolPart; onReflected
   if (name === 'createMoment' || name === 'offerMoment') {
     const r = out as MomentProposalResult | { ok: false };
     return r.ok ? <MomentProposal m={r} onSend={onSend} /> : null;
+  }
+  if (name === 'createGoal') {
+    const r = out as GoalPlanResult | { ok: false };
+    return r.ok ? <GoalPlan g={r} /> : null;
   }
   if (name === 'createGuidedContent') {
     const r = out as GuidedResult | { ok: false; locked: boolean };
