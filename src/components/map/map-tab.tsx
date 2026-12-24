@@ -19,13 +19,18 @@ import { KnownList } from './known-list';
 import { VisionEditor } from './vision-editor';
 import { WellbeingCard } from './wellbeing-card';
 import { loadWellbeing } from '@/lib/wellbeing-server';
+import { loadYearGoals } from '@/lib/year-goals-server';
+import { daysLeftInYear, targetYear } from '@/lib/year-goals';
+import { todayISO } from '@/lib/utils';
 
 /**
  * Mi mapa: quién eres hoy (tus áreas y lo que SOI sabe de ti), quién quieres ser (visión y metas) y la distancia
  * (lo que falta y lo que ya cerraste). Sin IA: todo sale de lo que la persona calificó y de su evidencia.
  */
 export async function MapTab({ supabase, userId, profile, timeZone }: { supabase: SupabaseClient; userId: string; profile: UserProfile | null; timeZone: string }) {
-  const [view, known, plan, last, values, works, chapter, wellbeing] = await Promise.all([
+  const today = todayISO(timeZone);
+  const year = targetYear(today);
+  const [view, known, plan, last, values, works, chapter, wellbeing, yearGoals] = await Promise.all([
     loadMapView(supabase, userId, profile, timeZone),
     loadKnown(supabase, userId, profile),
     loadPlan(supabase, userId),
@@ -34,7 +39,11 @@ export async function MapTab({ supabase, userId, profile, timeZone }: { supabase
     loadWhatWorks(supabase, userId, timeZone).catch(() => null),
     loadChapterDue(supabase, userId, timeZone).catch(() => null),
     loadWellbeing(supabase, userId, timeZone).catch(() => null),
+    loadYearGoals(supabase, userId, year).catch(() => ({ goals: null, updatedAt: null })),
   ]);
+  // Temporada de planear: en noviembre y diciembre el año que toca es el que entra.
+  const planningSeason = year > Number(today.slice(0, 4));
+  const daysLeft = daysLeftInYear(today);
   const conflicts = detectConflicts(values, view.areas);
   const worksLines = works ? whatWorksLines(works.works) : [];
   const week = currentWeek(last.review, timeZone);
@@ -66,6 +75,23 @@ export async function MapTab({ supabase, userId, profile, timeZone }: { supabase
               <CalendarCheck className="mt-0.5 h-4 w-4 shrink-0 text-soi-accent" aria-hidden="true" />
               <span><span className="text-soi-muted">Esta semana · {week.label}:</span> <span className="font-medium">{week.one_thing}</span></span>
             </p>
+          )}
+
+          {(planningSeason || yearGoals.goals) && (
+            <Link href="/metas" className="press flex items-center gap-3 rounded-[20px] bg-white p-4 shadow-ring hover:shadow-soft">
+              <Icon name="Target" className="h-5 w-5 shrink-0 text-soi-accent" />
+              <span className="flex-1">
+                <span className="block font-medium">{yearGoals.goals ? `Tus metas ${year}` : `Arma tus metas ${year}`}</span>
+                <span className="block text-sm text-soi-muted">
+                  {yearGoals.goals
+                    ? `${yearGoals.goals.length} ${yearGoals.goals.length === 1 ? 'meta medible' : 'metas medibles'} · esta semana: ${yearGoals.goals[0]!.weekly}`
+                    : daysLeft > 0
+                      ? `Quedan ${daysLeft} ${daysLeft === 1 ? 'día' : 'días'} del año. Conviértelas en números, no en buenos deseos.`
+                      : 'Conviértelas en números, no en buenos deseos.'}
+                </span>
+              </span>
+              <ArrowRight className="h-5 w-5 text-soi-muted" aria-hidden="true" />
+            </Link>
           )}
 
           {chapter?.due ? (
