@@ -146,17 +146,41 @@ export async function addProgress(userId: string, goalId: string, delta: number,
 /** Marca una acción como hecha (o saltada) y lo deja en la bitácora, con su `undo`. */
 export async function markAction(userId: string, actionId: string, status: 'done' | 'skipped', today: string): Promise<boolean> {
   const db = createAdminClient();
-  const { data } = await db.from('goal_actions').select('id, goal_id, title, status')
+  const { data } = await db.from('goal_actions').select('id, goal_id, title, status, amount')
     .eq('id', actionId).eq('user_id', userId).maybeSingle();
   if (!data) return false;
   const { error } = await db.from('goal_actions').update({
     status, done_at: status === 'done' ? new Date().toISOString() : null,
   }).eq('id', actionId).eq('user_id', userId);
   if (error) return false;
+
+  // Un paso con monto («Transferir 2,000 al ahorro») YA ES el avance: marcarlo hecho mueve la meta. Si no,
+  // la persona tendría que anotar lo mismo dos veces, y esa fricción es justo donde los planes se caen.
+  // El signo lo decide la dirección de la meta, nunca el cliente: en una deuda, abonar baja el número.
+  const amount = data.amount == null ? 0 : Math.abs(Number(data.amount));
+  let moved: { previous: number; next: number } | null = null;
+  if (status === 'done' && amount > 0) {
+    const { data: g } = await db.from('goals').select('start_value, current_value, target_value')
+      .eq('id', data.goal_id).eq('user_id', userId).maybeSingle();
+    if (g) {
+      const goal = { start_value: Number(g.start_value), current_value: Number(g.current_value), target_value: Number(g.target_value) };
+      const next = applyDelta(goal, goal.target_value < goal.start_value ? -amount : amount);
+      if (next !== goal.current_value) {
+        const done = next === goal.target_value;
+        const { error: e } = await db.from('goals').update({
+          current_value: next, updated_at: new Date().toISOString(),
+          ...(done ? { status: 'done', closed_at: new Date().toISOString() } : {}),
+        }).eq('id', data.goal_id).eq('user_id', userId);
+        if (!e) moved = { previous: goal.current_value, next };
+      }
+    }
+  }
+
   await db.from('goal_checkins').insert({
     goal_id: data.goal_id, user_id: userId, kind: 'action', local_date: today,
     note: String(data.title).slice(0, 600), meta: { action_id: actionId, status }, source: 'app',
-    undo: { kind: 'action', action_id: actionId, previous_status: data.status },
+    ...(moved ? { delta: moved.next - moved.previous, value_after: moved.next } : {}),
+    undo: { kind: 'action', action_id: actionId, previous_status: data.status, ...(moved ? { previous_value: moved.previous } : {}) },
   });
   return true;
 }
@@ -180,6 +204,12 @@ export async function undoCheckin(userId: string, checkinId: string): Promise<bo
     await db.from('goal_actions').update({
       status: undo.previous_status ?? 'pending', done_at: null,
     }).eq('id', undo.action_id).eq('user_id', userId);
+    // Si ese paso movió el número (tenía monto), deshacerlo lo devuelve y reabre la meta si la había cerrado.
+    if (typeof undo.previous_value === 'number') {
+      await db.from('goals').update({
+        current_value: undo.previous_value, status: 'active', closed_at: null, updated_at: new Date().toISOString(),
+      }).eq('id', data.goal_id).eq('user_id', userId);
+    }
   } else {
     return false;
   }
@@ -238,4 +268,31 @@ export const loadPastGoals = cache(async (supabase: SupabaseClient, userId: stri
     .eq('user_id', userId).in('status', ['closed', 'done'])
     .order('created_at', { ascending: false }).limit(20);
   return error || !data ? [] : (data as Record<string, unknown>[]).map(toGoal);
+});
+
+/** Un paso del día: la acción, con la meta a la que acerca. */
+export type TodayStep = {
+  id: string; title: string; detail: string | null; due_on: string; time: string | null;
+  minutes: number | null; amount: number | null; status: string;
+  goal: { id: string; title: string; unit: string | null };
+};
+
+/**
+ * Lo que toca hacer hoy por sus metas: los pasos pendientes que vencen hoy o antes, de sus metas activas.
+ * Esto es lo que convierte una meta en un día: sin esto la meta es una barra de avance que nadie mueve.
+ */
+export const loadTodaySteps = cache(async (supabase: SupabaseClient, userId: string, today: string): Promise<TodayStep[]> => {
+  const { data, error } = await supabase
+    .from('goal_actions')
+    .select('id, title, detail, due_on, time, minutes, amount, status, goals!inner(id, title, unit, status)')
+    .eq('user_id', userId).eq('status', 'pending').lte('due_on', today)
+    .order('due_on').limit(20);
+  if (error || !data) return [];
+  return (data as unknown as (Omit<TodayStep, 'goal'> & { goals: { id: string; title: string; unit: string | null; status: string } })[])
+    .filter((a) => a.goals?.status === 'active')
+    .map((a) => ({
+      id: a.id, title: a.title, detail: a.detail, due_on: a.due_on, time: a.time,
+      minutes: a.minutes, amount: a.amount == null ? null : Number(a.amount), status: a.status,
+      goal: { id: a.goals.id, title: a.goals.title, unit: a.goals.unit },
+    }));
 });

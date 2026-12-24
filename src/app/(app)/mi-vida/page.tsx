@@ -18,6 +18,8 @@ import { loadIdentityView } from '@/lib/identity/view';
 import { intensityLabel, loadBattles } from '@/lib/battles';
 import { ENEMIES } from '@/config/enemies';
 import { DayPlanner } from '@/components/moments/day-planner';
+import { GoalSteps } from '@/components/goals/goal-steps';
+import { loadTodaySteps } from '@/lib/goals-server';
 import { PrepareCounter } from '@/components/battles/battle-actions';
 import { isCreatorAccount } from '@/lib/creators/profile';
 import { loadDayPlan, refOf, suggestForPart } from '@/lib/day-plan';
@@ -29,7 +31,7 @@ import { BookSearch } from '@/components/library/book-search';
 import { PdfUpload } from '@/components/library/pdf-upload';
 import { ExerciseAnimation } from '@/components/library/exercise-animation';
 import { buttonClass } from '@/components/ui/button';
-import { cn, dateInTz } from '@/lib/utils';
+import { cn, dateInTz, todayISO } from '@/lib/utils';
 import { IMPULSO_ENABLED } from '@/config/features';
 import { MapTab } from '@/components/map/map-tab';
 import { SITUATIONS } from '@/config/situations';
@@ -358,7 +360,12 @@ function WeekCard({ progress: p, week }: { progress: Progress; week: { key: stri
 async function DayTab({ supabase, userId }: { supabase: Sb; userId: string }) {
   const profile = await getProfile(userId);
   const tz = profile?.timezone ?? 'America/Mexico_City';
-  const [plan, mine] = await Promise.all([loadDayPlan(supabase, userId, tz), loadMyMoments(supabase, userId)]);
+  const todayIso = todayISO(tz);
+  const [plan, mine, goalSteps] = await Promise.all([
+    loadDayPlan(supabase, userId, tz),
+    loadMyMoments(supabase, userId),
+    loadTodaySteps(supabase, userId, todayIso).catch(() => []),
+  ]);
   const inPlan = new Set(plan.items.map((i) => i.ref));
   const suggestions = await suggestForPart(supabase, userId, plan.part, inPlan);
   const seen = new Set<string>();
@@ -370,6 +377,9 @@ async function DayTab({ supabase, userId }: { supabase: Sb; userId: string }) {
   });
   return (
     <div className="flex flex-col gap-8">
+      {/* Arriba del día: lo que hoy te acerca a tus metas. El plan de la meta ya dijo cuándo toca cada paso,
+          así que aparece solo en su fecha; no hay que agregarlo a mano ni se duplica el estado. */}
+      {goalSteps.length > 0 && <GoalSteps steps={goalSteps} today={todayIso} heading="Lo que hoy te acerca a tu meta" />}
       <DayPlanner initial={plan.items} options={options} suggestions={suggestions} />
       <section aria-labelledby="sit-h">
         <h2 id="sit-h" className="px-1 pb-1 text-xs font-medium text-soi-muted">¿Necesitas una rutina para…?</h2>

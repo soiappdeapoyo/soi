@@ -25,8 +25,9 @@ import { firstStepsProgress, nextStep } from '@/lib/journey';
 import { NextStepCard } from '@/components/today/next-step-card';
 import { ReturnSetup } from '@/components/pwa/return-setup';
 import { loadOsToday } from '@/lib/life-plan-server';
-import { loadMainGoal } from '@/lib/goals-server';
+import { loadMainGoal, loadTodaySteps } from '@/lib/goals-server';
 import { goalLine, progress } from '@/lib/goals';
+import { GoalSteps } from '@/components/goals/goal-steps';
 import { loadChapterDue } from '@/lib/chapters-server';
 import { driftLine } from '@/lib/what-works';
 import { loadWhatWorks } from '@/lib/what-works-server';
@@ -54,13 +55,14 @@ export default async function HoyPage() {
   const { profile, access } = await getAccessMap(user.id);
   const tz = profile?.timezone ?? 'America/Mexico_City';
   const todayIso = todayISO(tz);
-  const [today, plan, north, journey, os, mainGoal] = await Promise.all([
+  const [today, plan, north, journey, os, mainGoal, goalSteps] = await Promise.all([
     loadToday(supabase, user.id, profile, access.daily_ritual),
     loadDayPlan(supabase, user.id, tz),
     loadNorth(supabase, user.id, profile),
     loadJourney(supabase, user.id, access.routine_execution),
     loadOsToday(supabase, user.id, tz).catch(() => null),
     loadMainGoal(supabase, user.id).then((r) => r.goal).catch(() => null),
+    loadTodaySteps(supabase, user.id, todayIso).catch(() => []),
   ]);
   const chapter = os?.hasMap ? await loadChapterDue(supabase, user.id, tz).catch(() => null) : null;
   // Hacia dónde va: el foco de esta semana (revisión), la meta a 90 días de su plan, su propósito o meta, o su identidad.
@@ -131,8 +133,18 @@ export default async function HoyPage() {
         </Link>
       )}
 
-      {/* Su meta principal: una línea con lo que lleva y lo que le toca esta semana. No compite con la acción
-          del día (es delgada y sin botón grande) y desaparece mientras el loop de primeros pasos manda. */}
+      {!welcome && decision.mode === 'REGULATE' && (
+        <section aria-label="Antes de empezar" className="rounded-[20px] bg-soi-sidebar p-3">
+          <p className="px-1 pb-2 text-xs font-medium text-soi-muted">Antes de empezar, un minuto para ti</p>
+          <div className="rounded-lg bg-white p-4 shadow-ring"><BreathingCard /></div>
+        </section>
+      )}
+
+      {/* Lo que hoy te acerca a tu meta. Va antes que el Moment del día porque es la respuesta a «¿qué es lo
+          más importante que puedo hacer hoy?», pero después de regular: con ansiedad, primero se respira.
+          Desaparece mientras manda el loop de primeros pasos, que no admite competencia. */}
+      {!guided && goalSteps.length > 0 && <GoalSteps steps={goalSteps} today={todayIso} />}
+
       {!guided && mainGoal && (
         <Link href="/metas" className="press flex items-center gap-3 rounded-[20px] bg-white p-4 shadow-ring hover:shadow-soft">
           <span className="flex-1">
@@ -144,13 +156,6 @@ export default async function HoyPage() {
           </span>
           <ArrowRight className="h-5 w-5 shrink-0 text-soi-muted" aria-hidden="true" />
         </Link>
-      )}
-
-      {!welcome && decision.mode === 'REGULATE' && (
-        <section aria-label="Antes de empezar" className="rounded-[20px] bg-soi-sidebar p-3">
-          <p className="px-1 pb-2 text-xs font-medium text-soi-muted">Antes de empezar, un minuto para ti</p>
-          <div className="rounded-lg bg-white p-4 shadow-ring"><BreathingCard /></div>
-        </section>
       )}
 
       {/* Lo que sigue: un solo botón grande. */}

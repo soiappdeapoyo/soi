@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { NewGoalSchema, applyDelta, daysLeft, defaultDueOn, expectedValue, fmt, goalLine, isGoalSeason, monthlyMilestones, nextMilestone, pace, perWeek, progress, remaining, remainingLabel, seasonYear } from '@/lib/goals';
+import { NewGoalSchema, applyDelta, daysLate, daysLeft, defaultDueOn, expectedValue, fmt, goalLine, isGoalSeason, monthlyMilestones, nextMilestone, pace, perWeek, progress, remaining, remainingLabel, seasonYear, stepsDueToday } from '@/lib/goals';
 
 /** Ahorrar: sube de 0 a 24,000 durante 2027. */
 const ahorro = { start_value: 0, current_value: 0, target_value: 24_000, starts_on: '2027-01-01', due_on: '2027-12-31', unit: 'pesos' };
@@ -152,5 +152,39 @@ describe('goalLine', () => {
 
   it('al llegar al objetivo deja de hablar de ritmo', () => {
     expect(goalLine({ ...ahorro, current_value: 24000 }, '2027-04-01')).toBe('24,000 pesos · lo lograste');
+  });
+});
+
+describe('los pasos que tocan hoy', () => {
+  const steps = [
+    { id: 'a', due_on: '2027-01-05', time: '08:00', status: 'pending' },
+    { id: 'b', due_on: '2027-01-05', time: null, status: 'pending' },
+    { id: 'c', due_on: '2027-01-03', time: '20:00', status: 'pending' },
+    { id: 'd', due_on: '2027-01-05', time: '07:00', status: 'done' },
+    { id: 'e', due_on: '2027-01-09', time: '07:00', status: 'pending' },
+  ];
+
+  it('solo los pendientes de hoy o antes: lo de mañana no distrae y lo hecho no vuelve', () => {
+    expect(stepsDueToday(steps, '2027-01-05').map((s) => s.id)).toEqual(['c', 'a', 'b']);
+  });
+
+  it('un paso atrasado se arrastra, no se esconde', () => {
+    // Es como los planes se desarman sin que nadie lo note: el paso vence y desaparece de la vista.
+    expect(stepsDueToday(steps, '2027-01-07').map((s) => s.id)).toEqual(['c', 'a', 'b']);
+  });
+
+  it('los que no tienen hora van al final de su día', () => {
+    expect(stepsDueToday(steps, '2027-01-05').at(-1)!.id).toBe('b');
+  });
+
+  it('dice cuántos días lleva de atraso', () => {
+    expect(daysLate({ due_on: '2027-01-05' }, '2027-01-05')).toBe(0);
+    expect(daysLate({ due_on: '2027-01-03' }, '2027-01-05')).toBe(2);
+    // Un paso del futuro nunca es «atrasado» aunque se pregunte.
+    expect(daysLate({ due_on: '2027-01-09' }, '2027-01-05')).toBe(0);
+  });
+
+  it('nada que hacer hoy es una lista vacía, no un error', () => {
+    expect(stepsDueToday([], '2027-01-05')).toEqual([]);
   });
 });

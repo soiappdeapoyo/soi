@@ -189,7 +189,7 @@ export function monthlyMilestones(goal: Omit<Measurable, 'current_value'>, unit 
 }
 
 /** El valor que queda tras un avance; nunca se pasa del objetivo ni retrocede del punto de partida. */
-export function applyDelta(goal: Measurable, delta: number): number {
+export function applyDelta(goal: Pick<Measurable, 'start_value' | 'current_value' | 'target_value'>, delta: number): number {
   const next = goal.current_value + delta;
   const low = Math.min(goal.start_value, goal.target_value);
   const high = Math.max(goal.start_value, goal.target_value);
@@ -228,3 +228,22 @@ export function goalLine(goal: Pick<Goal, 'start_value' | 'current_value' | 'tar
   if (left === 0) return `${fmt(goal.target_value)}${unit} · lo lograste`;
   return `${fmt(goal.current_value)} de ${fmt(goal.target_value)}${unit} · ${estado} · ${fmt(perWeek(goal, today))}${unit} esta semana`;
 }
+
+// --------------------------------------------------- los pasos que tocan hoy
+
+/** Un paso de la meta tal como lo necesita el día: lo mínimo para decidir si toca y en qué orden. */
+export type Step = { due_on: string; time?: string | null; status?: string };
+
+/**
+ * Los pasos que tocan hoy: los pendientes que vencen hoy o que ya se pasaron de fecha (un paso atrasado no
+ * se esconde, se arrastra: es la razón más común de que un plan se desarme sin que nadie lo note). Primero
+ * los atrasados, después por hora; los que no tienen hora van al final de su día.
+ */
+export function stepsDueToday<T extends Step>(actions: T[], today: string): T[] {
+  return actions
+    .filter((a) => (a.status ?? 'pending') === 'pending' && a.due_on <= today)
+    .sort((a, b) => a.due_on.localeCompare(b.due_on) || (a.time ?? '99:99').localeCompare(b.time ?? '99:99'));
+}
+
+/** Cuánto se pasó de fecha, en días (0 = es de hoy). */
+export const daysLate = (step: Step, today: string) => Math.max(0, Math.round((Date.parse(`${today}T12:00:00Z`) - Date.parse(`${step.due_on}T12:00:00Z`)) / 86_400_000));
