@@ -112,9 +112,12 @@ export function createMeshRenderer(canvas: HTMLCanvasElement, parts: { mesh: Mes
       if (gl.isContextLost()) return;
       gl.viewport(0, 0, canvas.width, canvas.height);
       gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
-      // el clip empieza y termina en la pose de reposo: entra y sale sobre el muñeco, que solo se esconde cuando el clip se ve completo
-      if (!clip || clip.mix < 0.999 || clip.video.readyState < 2) drawMesh(1);
-      if (clip && clip.mix > 0.001 && clip.video.readyState >= 2) {
+      // O el video, o el muñeco: NUNCA los dos. Antes la malla se dibujaba entera mientras el clip entraba
+      // encima a media opacidad, y se veían dos Almas superpuestas en poses distintas. El clip empieza y
+      // termina en la pose de reposo, así que el cambio es un corte seco e invisible: no hace falta mezclar.
+      const showClip = Boolean(clip && clip.mix > 0.001 && clip.video.readyState >= 2);
+      if (!showClip) drawMesh(1);
+      if (showClip && clip) {
         gl.useProgram(clipProg);
         gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, clipTex);
         const t = clip.video.currentTime;
@@ -127,7 +130,7 @@ export function createMeshRenderer(canvas: HTMLCanvasElement, parts: { mesh: Mes
         }
         gl.uniform3f(cl.rect, clip.rect[0], clip.rect[1], clip.rect[2]);
         gl.uniform4f(cl.view, vx, vy, 2 / vw, 2 / vh);
-        gl.uniform1f(cl.mix, clip.mix);
+        gl.uniform1f(cl.mix, 1);
         for (const l of [loc.pos, loc.uv, loc.bone, loc.w]) if (l >= 0) gl.disableVertexAttribArray(l);
         attr(quad, cl.q, 2);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);

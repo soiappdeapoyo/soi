@@ -78,7 +78,13 @@ describe('alma-clips', async () => {
     let c = stepClip({ phase: 'in', mix: 0 }, CLIP_FADE_S / 2, 3, false)!;
     expect(c.mix).toBeCloseTo(0.5); expect(c.phase).toBe('in');
     c = stepClip(c, CLIP_FADE_S, 3, false)!; expect(c).toEqual({ phase: 'play', mix: 1 });
-    c = stepClip(c, 0.016, 0.1, false)!; expect(c.phase).toBe('out');
+    c = stepClip(c, 0.016, CLIP_FADE_S / 2, false)!; expect(c.phase).toBe('out');
     expect(stepClip({ phase: 'play', mix: 1 }, 1, 2, true)).toBeNull();
+  });
+
+  it('se ve desde el primer cuadro: el cambio con el muñeco es un corte, no una mezcla', () => {
+    // El renderizador dibuja el video O el muñeco, nunca los dos: en cuanto mix pasa de 0 el muñeco se va.
+    const c = stepClip({ phase: 'in', mix: 0 }, 0.016, 3, false)!;
+    expect(c.mix).toBeGreaterThan(0.001);
   });
 });
