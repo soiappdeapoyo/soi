@@ -149,30 +149,32 @@ export function GoalChat() {
 
       {!closed && (
         <>
+          {/* Blanco sobre el héroe oscuro: tiene que ser lo más visible de la pantalla. En gris translúcido
+              nadie encontraba dónde escribir, y es el único lugar donde empieza todo. */}
+          <form onSubmit={(e) => { e.preventDefault(); void send(input); }}
+            className="flex items-end gap-2 rounded-[22px] bg-white p-2 shadow-raised focus-within:ring-2 focus-within:ring-soi-accent-fill">
+            <label htmlFor="goal-input" className="sr-only">¿Qué quieres lograr?</label>
+            <textarea id="goal-input" ref={box} rows={messages.length ? 1 : 2} value={input} maxLength={600}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(input); } }}
+              placeholder={messages.length ? 'Escribe tu respuesta…' : 'Escribe aquí qué quieres lograr…'}
+              className="max-h-32 flex-1 resize-none bg-transparent px-3 py-2.5 text-[16px] text-soi-ink outline-none placeholder:text-soi-muted" />
+            <button type="submit" disabled={busy || !input.trim()} aria-label="Enviar"
+              className="press tap-target grid h-11 w-11 shrink-0 place-items-center rounded-full bg-soi-ink text-white disabled:opacity-30">
+              <ArrowUp className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </form>
+
           {(chips.length > 0 || messages.length === 0) && (
             <div className="flex flex-wrap gap-2">
               {(chips.length > 0 ? chips : GOAL_STARTERS).map((c) => (
                 <button key={c} type="button" disabled={busy} onClick={() => send(c)}
-                  className="press tap-target rounded-full bg-white/10 px-4 py-2 text-[15px] text-white ring-1 ring-white/20 hover:bg-white/15">
+                  className="press tap-target rounded-full bg-white/90 px-4 py-2 text-[15px] font-medium text-soi-ink hover:bg-white">
                   {c}
                 </button>
               ))}
             </div>
           )}
-
-          <form onSubmit={(e) => { e.preventDefault(); void send(input); }}
-            className="flex items-end gap-2 rounded-[22px] bg-white/10 p-2 ring-1 ring-white/20 focus-within:ring-soi-accent-fill">
-            <label htmlFor="goal-input" className="sr-only">¿Qué quieres lograr?</label>
-            <textarea id="goal-input" ref={box} rows={1} value={input} maxLength={600}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(input); } }}
-              placeholder={messages.length ? 'Escribe tu respuesta…' : '¿Qué quieres lograr este año?'}
-              className="max-h-32 flex-1 resize-none bg-transparent px-3 py-2.5 text-[16px] text-white outline-none placeholder:text-white/50" />
-            <button type="submit" disabled={busy || !input.trim()} aria-label="Enviar"
-              className="press tap-target grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white text-soi-ink disabled:opacity-40">
-              <ArrowUp className="h-5 w-5" aria-hidden="true" />
-            </button>
-          </form>
         </>
       )}
     </div>
