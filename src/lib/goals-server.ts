@@ -1,7 +1,7 @@
 import { cache } from 'react';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createAdminClient } from '@/lib/supabase/server';
-import { applyDelta, type Goal, type NewGoal } from '@/lib/goals';
+import { applyDelta, defaultDueOn, type Goal, type NewGoal } from '@/lib/goals';
 
 /**
  * Metas: lectura con el cliente de la persona (la RLS de la 0051 solo le da SELECT de lo suyo) y
@@ -304,3 +304,39 @@ export const loadTodaySteps = cache(async (supabase: SupabaseClient, userId: str
       goal: { id: a.goals.id, title: a.goals.title, unit: a.goals.unit },
     }));
 });
+
+/**
+ * Reclamar el plan que armó en la landing sin cuenta: lo vuelve su meta de verdad. Si ya lo reclamó, se
+ * devuelve la misma meta (entrar dos veces al enlace no crea dos metas). Un borrador ajeno ya reclamado no
+ * se toca: la condición va en el UPDATE, no en la lectura.
+ */
+export async function claimGoalDraft(userId: string, draftId: string, today: string): Promise<{ goalId: string } | null> {
+  const db = createAdminClient();
+  const { data: draft } = await db.from('goal_drafts').select('id, plan, claimed_by, goal_id').eq('id', draftId).maybeSingle();
+  if (!draft) return null;
+  if (draft.goal_id) return draft.claimed_by === userId ? { goalId: draft.goal_id as string } : null;
+  if (draft.claimed_by && draft.claimed_by !== userId) return null;
+
+  const p = draft.plan as {
+    title?: string; why?: string; unit?: string; start?: number; target?: number; dueOn?: string;
+    tiny?: string; ifThen?: string | null;
+    milestones?: { on: string; label: string }[];
+    actions?: { title: string; in_days: number; amount?: number }[];
+  };
+  if (!p?.title || typeof p.start !== 'number' || typeof p.target !== 'number' || p.start === p.target) return null;
+
+  const dueOn = p.dueOn && p.dueOn > today ? p.dueOn : defaultDueOn(today);
+  const created = await createGoal(userId, {
+    domain: 'proposito', title: p.title.slice(0, 140), why: (p.why ?? '').slice(0, 400), identity: '',
+    metric_kind: 'number', unit: (p.unit ?? '').slice(0, 24),
+    start_value: p.start, target_value: p.target, starts_on: today, due_on: dueOn,
+    obstacle: '', if_then: null, minutes_day: null,
+    habit: p.tiny ? { name: p.title.slice(0, 80), tiny: p.tiny.slice(0, 160), cue: '', time: undefined } : null,
+    milestones: (p.milestones ?? []).slice(0, 12),
+  } as NewGoal, (p.actions ?? []).slice(0, 5).map((a) => ({ title: a.title, in_days: a.in_days, amount: a.amount })), today);
+  if (!created) return null;
+
+  await db.from('goal_drafts').update({ claimed_by: userId, claimed_at: new Date().toISOString(), goal_id: created.id })
+    .eq('id', draftId).is('goal_id', null);
+  return { goalId: created.id };
+}
