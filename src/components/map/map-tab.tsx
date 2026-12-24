@@ -19,8 +19,8 @@ import { KnownList } from './known-list';
 import { VisionEditor } from './vision-editor';
 import { WellbeingCard } from './wellbeing-card';
 import { loadWellbeing } from '@/lib/wellbeing-server';
-import { loadYearGoals } from '@/lib/year-goals-server';
-import { daysLeftInYear, targetYear } from '@/lib/year-goals';
+import { loadMainGoal } from '@/lib/goals-server';
+import { defaultDueOn, pace, progress } from '@/lib/goals';
 import { todayISO } from '@/lib/utils';
 
 /**
@@ -29,7 +29,7 @@ import { todayISO } from '@/lib/utils';
  */
 export async function MapTab({ supabase, userId, profile, timeZone }: { supabase: SupabaseClient; userId: string; profile: UserProfile | null; timeZone: string }) {
   const today = todayISO(timeZone);
-  const year = targetYear(today);
+  const year = Number(defaultDueOn(today).slice(0, 4));
   const [view, known, plan, last, values, works, chapter, wellbeing, yearGoals] = await Promise.all([
     loadMapView(supabase, userId, profile, timeZone),
     loadKnown(supabase, userId, profile),
@@ -39,11 +39,11 @@ export async function MapTab({ supabase, userId, profile, timeZone }: { supabase
     loadWhatWorks(supabase, userId, timeZone).catch(() => null),
     loadChapterDue(supabase, userId, timeZone).catch(() => null),
     loadWellbeing(supabase, userId, timeZone).catch(() => null),
-    loadYearGoals(supabase, userId, year).catch(() => ({ goals: null, updatedAt: null })),
+    loadMainGoal(supabase, userId).catch(() => ({ goal: null, actions: [], checkins: [] })),
   ]);
   // Temporada de planear: en noviembre y diciembre el año que toca es el que entra.
   const planningSeason = year > Number(today.slice(0, 4));
-  const daysLeft = daysLeftInYear(today);
+  const mainGoal = yearGoals.goal;
   const conflicts = detectConflicts(values, view.areas);
   const worksLines = works ? whatWorksLines(works.works) : [];
   const week = currentWeek(last.review, timeZone);
@@ -77,17 +77,15 @@ export async function MapTab({ supabase, userId, profile, timeZone }: { supabase
             </p>
           )}
 
-          {(planningSeason || yearGoals.goals) && (
+          {(planningSeason || mainGoal) && (
             <Link href="/metas" className="press flex items-center gap-3 rounded-[20px] bg-white p-4 shadow-ring hover:shadow-soft">
               <Icon name="Target" className="h-5 w-5 shrink-0 text-soi-accent" />
               <span className="flex-1">
-                <span className="block font-medium">{yearGoals.goals ? `Tus metas ${year}` : `Arma tus metas ${year}`}</span>
-                <span className="block text-sm text-soi-muted">
-                  {yearGoals.goals
-                    ? `${yearGoals.goals.length} ${yearGoals.goals.length === 1 ? 'meta medible' : 'metas medibles'} · esta semana: ${yearGoals.goals[0]!.weekly}`
-                    : daysLeft > 0
-                      ? `Quedan ${daysLeft} ${daysLeft === 1 ? 'día' : 'días'} del año. Conviértelas en números, no en buenos deseos.`
-                      : 'Conviértelas en números, no en buenos deseos.'}
+                <span className="block font-medium">{mainGoal ? mainGoal.title : `Arma tu meta de ${year}`}</span>
+                <span className="nums block text-sm text-soi-muted">
+                  {mainGoal
+                    ? `${Math.round(progress(mainGoal) * 100)} % recorrido · ${pace(mainGoal, today).status === 'atrasada' ? 'vas atrasada' : pace(mainGoal, today).status === 'adelantada' ? 'vas adelantada' : 'vas al día'}`
+                    : 'Con número y fecha, no un buen deseo.'}
                 </span>
               </span>
               <ArrowRight className="h-5 w-5 text-soi-muted" aria-hidden="true" />

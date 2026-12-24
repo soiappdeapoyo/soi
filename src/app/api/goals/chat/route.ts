@@ -3,8 +3,8 @@ import { getSessionUser } from '@/lib/supabase/server';
 import { getProfile } from '@/lib/billing/check-access';
 import { detectCrisis } from '@/lib/ai/crisis';
 import { getCrisisResources } from '@/config/crisis-resources';
-import { askNext, MAX_TURNS, type Turn } from '@/lib/year-goals-ai';
-import { targetYear } from '@/lib/year-goals';
+import { MAX_TURNS, askNext, type Turn } from '@/lib/goals-ai';
+import { defaultDueOn } from '@/lib/goals';
 import { todayISO } from '@/lib/utils';
 
 const Body = z.object({
@@ -24,14 +24,12 @@ export async function POST(request: Request) {
   // Crisis antes que nada: primero una persona, nunca una meta. No pasa por la IA.
   if (turns.some((t) => t.role === 'user' && detectCrisis(t.text))) {
     return Response.json({
-      ok: true, crisis: true,
+      ok: true, crisis: true, chips: [], ready: false,
       reply: 'Gracias por contármelo. Lo que sientes es importante y no tienes que cargarlo en soledad. Ahora mismo lo mejor es hablar con una persona: estas líneas son gratuitas y confidenciales. Si estás en peligro inmediato, llama a emergencias (911).',
-      chips: [], ready: false,
       resources: getCrisisResources(profile?.country),
     });
   }
 
-  const year = targetYear(todayISO(profile?.timezone ?? 'America/Mexico_City'));
-  const next = await askNext(turns, profile, year);
-  return Response.json({ ok: true, ...next, year });
+  const today = todayISO(profile?.timezone ?? 'America/Mexico_City');
+  return Response.json({ ok: true, ...(await askNext(turns, profile, defaultDueOn(today))) });
 }

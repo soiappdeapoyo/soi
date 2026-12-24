@@ -1,0 +1,122 @@
+import { describe, it, expect } from 'vitest';
+import {
+  NewGoalSchema, applyDelta, daysLeft, defaultDueOn, expectedValue, fmt, monthlyMilestones,
+  nextMilestone, pace, perWeek, progress, remaining, remainingLabel,
+} from '@/lib/goals';
+
+/** Ahorrar: sube de 0 a 24,000 durante 2027. */
+const ahorro = { start_value: 0, current_value: 0, target_value: 24_000, starts_on: '2027-01-01', due_on: '2027-12-31', unit: 'pesos' };
+/** Bajar una deuda: va hacia abajo, de 50,000 a 0. */
+const deuda = { start_value: 50_000, current_value: 50_000, target_value: 0, starts_on: '2027-01-01', due_on: '2027-12-31', unit: 'pesos' };
+
+describe('avance: direccional, sirve para subir y para bajar', () => {
+  it('una meta que sube', () => {
+    expect(progress({ ...ahorro, current_value: 6_000 })).toBe(0.25);
+    expect(progress({ ...ahorro, current_value: 24_000 })).toBe(1);
+  });
+  it('una meta que baja cuenta igual de bien', () => {
+    expect(progress({ ...deuda, current_value: 20_000 })).toBe(0.6);
+    expect(progress({ ...deuda, current_value: 0 })).toBe(1);
+  });
+  it('nunca sale de 0–1 aunque se pase o retroceda', () => {
+    expect(progress({ ...ahorro, current_value: 30_000 })).toBe(1);
+    expect(progress({ ...ahorro, current_value: -500 })).toBe(0);
+  });
+  it('lo que falta siempre es positivo, vaya hacia donde vaya', () => {
+    expect(remaining({ ...ahorro, current_value: 6_000 })).toBe(18_000);
+    expect(remaining({ ...deuda, current_value: 20_000 })).toBe(20_000);
+  });
+});
+
+describe('ritmo: si va al día, adelantada o atrasada', () => {
+  it('a mitad de año debería llevar la mitad', () => {
+    // El 2 de julio es el día 182 de 364 desde el 1 de enero: la mitad del camino.
+    expect(Math.round(expectedValue(ahorro, '2027-07-02'))).toBe(12_000);
+  });
+  it('al día, atrasada y adelantada', () => {
+    expect(pace({ ...ahorro, current_value: 12_000 }, '2027-07-02').status).toBe('al dia');
+    expect(pace({ ...ahorro, current_value: 4_000 }, '2027-07-02').status).toBe('atrasada');
+    expect(pace({ ...ahorro, current_value: 20_000 }, '2027-07-02').status).toBe('adelantada');
+  });
+  it('en una meta que baja, ir por debajo es ir adelantada', () => {
+    expect(pace({ ...deuda, current_value: 10_000 }, '2027-07-02').status).toBe('adelantada');
+    expect(pace({ ...deuda, current_value: 45_000 }, '2027-07-02').status).toBe('atrasada');
+  });
+  it('una diferencia de redondeo no la llama atrasada', () => {
+    expect(pace({ ...ahorro, current_value: 11_900 }, '2027-07-02').status).toBe('al dia');
+  });
+  it('antes de empezar y después de la fecha límite no se sale del rango', () => {
+    expect(expectedValue(ahorro, '2026-12-01')).toBe(0);
+    expect(expectedValue(ahorro, '2028-05-01')).toBe(24_000);
+  });
+});
+
+describe('lo que toca esta semana', () => {
+  it('reparte lo que falta entre las semanas que quedan', () => {
+    expect(Math.round(perWeek({ ...ahorro, current_value: 0 }, '2027-01-01'))).toBe(462);
+    // Si va justo al ritmo, lo que toca por semana no cambia: la mitad del dinero entre la mitad del tiempo.
+    expect(Math.round(perWeek({ ...ahorro, current_value: 12_000 }, '2027-07-02'))).toBe(462);
+    // Atrasada, el paso semanal sube.
+    expect(Math.round(perWeek({ ...ahorro, current_value: 4_000 }, '2027-07-02'))).toBe(769);
+  });
+  it('si ya llegó, nada', () => {
+    expect(perWeek({ ...ahorro, current_value: 24_000 }, '2027-07-02')).toBe(0);
+  });
+  it('la frase junta lo que falta y el paso de la semana', () => {
+    expect(remainingLabel({ ...ahorro, current_value: 6_000 }, '2027-01-01')).toBe('Te faltan 18,000 pesos · 346 pesos por semana');
+    expect(remainingLabel({ ...ahorro, current_value: 24_000 }, '2027-01-01')).toBe('Ya llegaste a tu objetivo.');
+  });
+  it('días que faltan, nunca negativos', () => {
+    expect(daysLeft(ahorro, '2027-12-01')).toBe(30);
+    expect(daysLeft(ahorro, '2028-01-05')).toBe(0);
+  });
+});
+
+describe('hitos por mes: lo que vuelve revisable una meta de un año', () => {
+  const hitos = monthlyMilestones(ahorro, 'pesos');
+  it('uno por mes, hasta 12, y cierra en la fecha límite con el objetivo completo', () => {
+    expect(hitos).toHaveLength(12);
+    expect(hitos.at(-1)).toMatchObject({ on: '2027-12-31', value: 24_000 });
+  });
+  it('cada corte es el último día de su mes y va subiendo', () => {
+    expect(hitos[0]!.on).toBe('2027-01-31');
+    expect(hitos[0]!.value).toBeGreaterThan(0);
+    expect(hitos[0]!.value).toBeLessThan(hitos[1]!.value);
+  });
+  it('el siguiente hito es el primero que no ha vencido', () => {
+    expect(nextMilestone(hitos, '2027-02-15')!.on).toBe('2027-02-28');
+    expect(nextMilestone(hitos, '2028-01-01')).toBeNull();
+  });
+});
+
+describe('avances y validación', () => {
+  it('un avance nunca se pasa del objetivo ni retrocede del inicio', () => {
+    expect(applyDelta({ ...ahorro, current_value: 23_500 }, 2_000)).toBe(24_000);
+    expect(applyDelta({ ...ahorro, current_value: 100 }, -5_000)).toBe(0);
+    expect(applyDelta({ ...deuda, current_value: 1_000 }, -5_000)).toBe(0);
+  });
+  it('los números se leen como en México', () => {
+    expect(fmt(24_000)).toBe('24,000');
+    expect(fmt(-1_500)).toBe('-1,500');
+  });
+  it('el 31 de diciembre del año que toca planear', () => {
+    expect(defaultDueOn('2026-12-24')).toBe('2027-12-31');
+    expect(defaultDueOn('2027-03-01')).toBe('2027-12-31');
+  });
+  const base = {
+    domain: 'dinero', title: 'Ahorrar 24,000 pesos', metric_kind: 'number' as const,
+    start_value: 0, target_value: 24_000, starts_on: '2027-01-01', due_on: '2027-12-31',
+  };
+  it('una meta válida pasa y toma sus valores por defecto', () => {
+    const g = NewGoalSchema.parse(base);
+    expect(g).toMatchObject({ why: '', if_then: null, habit: null, milestones: [] });
+  });
+  it('los dos CHECK de la tabla se ven antes de llegar a Postgres', () => {
+    expect(NewGoalSchema.safeParse({ ...base, target_value: 0 }).success).toBe(false);
+    expect(NewGoalSchema.safeParse({ ...base, due_on: '2026-12-31' }).success).toBe(false);
+  });
+  it('un hábito a medias no pasa', () => {
+    expect(NewGoalSchema.safeParse({ ...base, habit: { name: 'Correr' } }).success).toBe(false);
+    expect(NewGoalSchema.safeParse({ ...base, habit: { name: 'Correr', tiny: 'Ponerme los tenis', cue: 'Después de desayunar' } }).success).toBe(true);
+  });
+});
